@@ -331,16 +331,29 @@ export function detail(P, info, seed) {
   const total = clampScore(0.4 * wealth + 0.3 * love + 0.3 * wish);
   let ten = 0;
   t.forEach((x, k) => { if (x > t[ten] + 1e-9) ten = k; });
+  // 문구 선택용 난수(0~1). 번호 추출에 쓰는 hash()와 별개로, 항목마다 서로 독립이 되도록 한 번 더 섞는다.
+  const rnd = (key) => {
+    let h = hash(`${seed}|${key}`);
+    h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
+  // 항목마다 기간에 들어온 십성 가운데 하나를 비중에 따라 고른다 (사람과 항목에 따라 다른 십성 문장이 나온다)
+  const tenFor = (key) => {
+    let x = rnd(`ten|${key}`), k = 0;
+    while (k < 9 && x >= t[k]) { x -= t[k]; k++; }
+    return t[k] > 0 ? k : ten;
+  };
   const fill = (x) => x.replace(/\{때\}/g, WHEN[info.type]).replace(/\{동안\}/g, DURING[info.type]);
-  const pick = (bank, score, key) => { const a = bank[tier(score)]; return fill(a[hash(`${seed}|${key}`) % a.length]); };
+  const pick = (bank, score, key) => { const a = bank[tier(score)]; return fill(a[Math.floor(rnd(key) * a.length)]); };
   const stKey = st.kind === 'even' ? 'even' : `${st.kind}_${u > 0 ? 'help' : 'use'}`;
   const general = [pick(T.GENERAL, total, 'g'), T.GENERAL_TG[ten], fill(T.STRENGTH_TEXT[stKey])];
+  const tw = tenFor('w'), tl = tenFor('l'), ts = tenFor('s');
   if (hc.kind) general.push(T.HC_TEXT[hc.kind]);
-  const loveLines = [pick(T.LOVE, love, 'l'), T.LOVE_TG[ten]];
+  const loveLines = [pick(T.LOVE, love, 'l'), T.LOVE_TG[tl]];
   if (hc.stemHap) loveLines.push('일간과 천간합이 들어 마음이 통하는 인연의 기운이 있습니다.');
   return {
     total, wealth, love, wish, ten: TEN[ten], strength: st.kind, hc,
-    general, wealthLines: [pick(T.WEALTH, wealth, 'w'), T.WEALTH_TG[ten]], loveLines, wishLines: [pick(T.WISH, wish, 's'), T.WISH_TG[ten]],
+    general, wealthLines: [pick(T.WEALTH, wealth, 'w'), T.WEALTH_TG[tw]], loveLines, wishLines: [pick(T.WISH, wish, 's'), T.WISH_TG[ts]],
   };
 }
 

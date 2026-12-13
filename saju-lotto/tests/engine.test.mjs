@@ -111,6 +111,19 @@ eq('신약 예(庚申 庚申 甲申 庚午)', C.strength({ year: { s: 6, b: 8 },
   console.log('    ' + rows.join('\n    '));
   eq('두 생일의 점수가 세 기간 모두 다름', same, 0);
 }
+// 문구의 개인차: 두 생일 × 이름 조합에서 네 항목의 문구가 모두 같은 경우가 드문지
+{
+  const names = ['큰딸', '작은딸', '아들', '딸', '첫째', '둘째', '아내', '남편', '엄마', '아빠', '지우', '서연', '하준', '도윤'];
+  const A = C.pillars({ y: 2007, m: 9, d: 14, timeKnown: false }), B = C.pillars({ y: 2006, m: 5, d: 11, timeKnown: false });
+  const sec = (nm, PP, info) => { const d = C.detail(PP, info, `${C.profileSeed(nm, PP)}|more|${info.type}|${info.key}`); return [d.general.join(' '), d.wealthLines.join(' '), d.loveLines.join(' '), d.wishLines.join(' ')]; };
+  let pairs = 0, all4 = 0, three = 0; const used = new Set();
+  for (let i = 0; i < 28; i++) { const dt = C.addDays(new Date(2026, 11, 1), i);
+    for (const type of ['day', 'week', 'month']) { const info = C.periodInfo(type, dt);
+      for (const na of names) for (const nb of names) { if (na === nb) continue; const a2 = sec(na, A, info), b2 = sec(nb, B, info); const k = a2.filter((x, j) => x === b2[j]).length; pairs++; if (k === 4) all4++; if (k >= 3) three++; a2.forEach((x) => used.add(x)); } } }
+  console.log('    두 사람 비교', pairs, '건: 네 항목 모두 같은 비율', (all4 / pairs * 100).toFixed(2) + '%', '세 항목 이상', (three / pairs * 100).toFixed(2) + '%', '서로 다른 문단 수', used.size);
+  eq('네 항목이 모두 같은 경우 0.5% 미만', all4 / pairs < 0.005, true);
+  const info = C.periodInfo('week', new Date(2026, 11, 13)); eq('같은 사람·같은 기간은 항상 같은 문구', sec('큰딸', A, info), sec('큰딸', A, info));
+}
 { const PP = C.pillars({ y: 1975, m: 5, d: 20, timeKnown: true, hh: 9, mm: 30 });
   eq('조사: 화는', C.fortune(PP, C.periodInfo('week', new Date(2026, 11, 13))).lines[0], '이번 주는 화(火) 기운이 강합니다. 화는 열정과 확산의 기운입니다.');
   console.log('    주간 합충:', C.periodHC(PP, C.periodInfo('week', new Date(2026, 11, 13))).summary); }
