@@ -53,6 +53,14 @@ with sync_playwright() as pw:
     pg.screenshot(path=SHOTS+'/a1-day.png',full_page=True)
     assert pg.inner_text('.disclaimer')=='면책 조항 본 앱이 제공하는 번호는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.', pg.inner_text('.disclaimer')
     assert '재미로 보는 번호' not in pg.inner_text('body') and '추첨)과 비교' in pg.inner_text('#view') and '오늘의 행운번호' in pg.inner_text('#view')
+    # 이번 주 탭: 요일별 재물 기운 카드 (오늘·이번 달 탭에는 없음)
+    assert pg.locator('.wealthweek').count()==0
+    tab(pg,'이번 주'); ww=pg.inner_text('.wealthweek')
+    assert pg.locator('.wealthweek .wd').count()==5 and pg.locator('.wealthweek .wd.best').count()==1 and '12/14 ~ 12/20' in ww and '이번 주는' in ww and '재물 기운이 가장 강합니다' in ww and pg.locator('.wealthweek .ball').count()==0, ww
+    assert pg.inner_text('.wealthweek .wd.best b')+'요일(' in ww and len(balls(pg,'.bydow .line'))==5
+    nofit(pg,'wealthweek'); pg.locator('.wealthweek').screenshot(path=SHOTS+'/a1-wealthweek.png')
+    tab(pg,'이번 달'); assert pg.locator('.wealthweek').count()==0
+    tab(pg,'오늘'); assert pg.locator('.wealthweek').count()==0 and pg.locator('.point .tile').count()==4
     # 더보기: 총점 + 재물운·애정운·소망운 (오늘·이번 주·이번 달)
     assert pg.locator('.more').count()==0 and pg.inner_text('[data-act=more]')=='더보기'
     base=pg.inner_text('.card:has([data-act=more]) .card-h')

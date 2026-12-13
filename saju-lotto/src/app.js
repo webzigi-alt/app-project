@@ -245,14 +245,18 @@ function sundayCards(p, today) {
       <div class="lines compact">${h.lines.map((l, i) => (i < sk ? '' : lineResult(l, d, h.dow ? DOW[i] : ''))).join('')}</div>`;
   }
   const w = compute(p, 'week', C.addDays(today, 1));
-  let bi = 0;
-  w.days.forEach((x, i) => { if (x.ws > w.days[bi].ws + 1e-9) bi = i; });
-  const b = w.days[bi];
   return `<section class="card lastweek"><div class="card-h"><h2>이번 주 추첨 결과</h2><span class="muted">${roundLabel(r)}</span></div>${body}</section>
   <section class="card preview"><div class="card-h"><h2>다음 주 미리보기</h2><span class="muted">${esc(w.info.label)}</span></div>
-    <div class="week5">${w.days.map((x, i) => `<div class="wd ${i === bi ? 'best' : ''}"><b>${x.dow}</b><span>${x.md}</span><em class="e${x.dom}t">${C.EL_KO[x.dom]}</em><small>${x.rel}</small></div>`).join('')}</div>
-    <p class="ftext">다음 주는 <b>${b.dow}요일(${b.md})</b>에 재물 기운이 가장 강합니다. ${C.gz(b.p)}일로 ${C.EL_KO[b.dom]} 기운이 강한 날입니다.</p>
+    ${wealthDays(w.days, '다음 주')}
     <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 봤습니다. 번호는 월요일부터 이번 주 탭에 표시됩니다.</p></section>`;
+}
+// 월~금 요일별 기운과 재물 기운이 가장 강한 날
+function wealthDays(days, when) {
+  let bi = 0;
+  days.forEach((x, i) => { if (x.ws > days[bi].ws + 1e-9) bi = i; });
+  const b = days[bi];
+  return `<div class="week5">${days.map((x, i) => `<div class="wd ${i === bi ? 'best' : ''}"><b>${x.dow}</b><span>${x.md}</span><em class="e${x.dom}t">${C.EL_KO[x.dom]}</em><small>${x.rel}</small></div>`).join('')}</div>
+    <p class="ftext">${when}는 <b>${b.dow}요일(${b.md})</b>에 재물 기운이 가장 강합니다. ${C.gz(b.p)}일로 ${C.EL_KO[b.dom]} 기운이 강한 날입니다.</p>`;
 }
 // 이번 달: 1일부터 이번 주까지의 평일 번호 목록
 function monthCard(p, today) {
@@ -326,7 +330,9 @@ function periodCards(p, today, r) {
     <div class="card-h"><h2>${isDay ? '오늘의 행운번호' : '이번 주 행운번호'}</h2><span class="muted">${roundLabel(rounds[0])}과 비교</span></div>
     ${skip >= 5 ? '<p class="ftext">이번 주에 표시할 번호가 없습니다. 월요일이 되면 새 주 번호가 나옵니다.</p>' : `<div class="lines bydow">${lines.map((l, i) => (i < skip ? '' : `<div class="dcap"><b>${days[i].dow}요일</b> ${days[i].md} · <span class="hj">${C.gz(days[i].p)}</span> ${C.gzKo(days[i].p)} · <span class="e${days[i].dom}t">${C.EL_KO[days[i].dom]} 강함</span> · ${days[i].rel}</div><div class="line"><span class="lno">${days[i].dow}</span>${l.map((n) => ball(n)).join('')}${bt.has(l.join(',')) ? '<span class="bought">구입</span>' : ''}</div>`)).join('')}</div>
     <p class="muted dnote">${isDay ? '오늘 일진의 오행을 반영한 1줄입니다. 이번 주 탭의 같은 요일 줄과 같은 번호입니다.' : '월~금 요일마다 그날 일진의 오행을 반영해 1줄씩 뽑았습니다.'} 끝자리 3·8은 목, 2·7은 화, 5·0은 토, 4·9는 금, 1·6은 수로 봅니다.</p>`}
-  </section>${isDay ? pointCard(f) : ''}`}
+  </section>${isDay ? pointCard(f) : `<section class="card wealthweek"><div class="card-h"><h2>이번 주 재물 기운</h2><span class="muted">${esc(info.label)}</span></div>
+    ${wealthDays(days, '이번 주')}
+    <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 본 참고·오락용 정보입니다.</p></section>`}`}
 `;
 }
 function viewNum() {
