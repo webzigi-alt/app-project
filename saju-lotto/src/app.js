@@ -1,0 +1,779 @@
+import jsQR from 'jsqr';
+import * as C from './core.js';
+
+/* ================= 상태·저장 ================= */
+const LS = 'sajulotto.v1';
+const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile' };
+const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null };
+
+// 안드로이드 앱(Capacitor)에서 실행 중인지
+const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+const nat = (plugin, method, opts) => window.Capacitor.nativePromise(plugin, method, opts || {});
+const CAN_SCAN = NATIVE && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+function applyLoaded(j) {
+  if (j) Object.assign(S, { profiles: j.profiles || [], deleted: j.deleted || [], activeId: j.activeId || null, draws: j.draws || {}, history: j.history || [], tickets: j.tickets || [], tdel: j.tdel || [], tmode: j.tmode === 'shared' ? 'shared' : 'profile' });
+}
+function loadLocal() {
+  try { applyLoaded(JSON.parse(localStorage.getItem(LS) || 'null')); } catch (e) { /* 저장소 없음 */ }
+}
+function saveLocal() {
+  const json = JSON.stringify(S);
+  try { localStorage.setItem(LS, json); } catch (e) { /* 무시 */ }
+  // 앱에서는 기기의 앱 저장소에도 함께 보관 (웹뷰 저장소가 비워져도 복구)
+  if (NATIVE) nat('Preferences', 'set', { key: LS, value: json }).catch(() => {});
+}
+async function restoreNative() {
+  if (!NATIVE) return;
+  try {
+    let had = null;
+    try { had = localStorage.getItem(LS); } catch (e) { /* 무시 */ }
+    if (had) return;
+    const r = await nat('Preferences', 'get', { key: LS });
+    if (r && r.value) {
+      applyLoaded(JSON.parse(r.value));
+      if (!S.profiles.some((p) => p.id === S.activeId)) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
+      try { localStorage.setItem(LS, r.value); } catch (e) { /* 무시 */ }
+      render();
+    }
+  } catch (e) { /* 무시 */ }
+}
+
+// 계정 저장소(있을 때만): 기기 저장이 지워져도 남도록
+let cloud = null;
+const pending = {}, busy = {};
+const docData = (name) => (name === 'profiles' ? { list: S.profiles, deleted: S.deleted, activeId: S.activeId }
+  : name === 'draws' ? { map: S.draws } : name === 'tickets' ? { list: S.tickets.slice(-400), deleted: S.tdel, mode: S.tmode } : { list: S.history.slice(-400) });
+async function pump(name) {
+  if (busy[name]) return;
+  busy[name] = true;
+  while (pending[name]) {
+    pending[name] = false;
+    try { await cloud.db.doc(cloud.base + name).set(docData(name)); } catch (e) { UI.cloud = 'local'; break; }
+  }
+  busy[name] = false;
+}
+function save(name) {
+  saveLocal();
+  if (cloud && cloud.ready) { pending[name] = true; pump(name); }
+}
+const hkey = (h) => `${h.pid}|${h.type}|${h.key}`;
+async function initCloud() {
+  try {
+    if (!window.claude || typeof window.claude.use !== 'function') return;
+    const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+    if (!db || !user) return;
+    const id = await user.id();
+    if (!id) return;
+    cloud = { db, base: `data/users/${id}/`, ready: false };
+    const names = ['profiles', 'draws', 'history', 'tickets'];
+    const snaps = await Promise.all(names.map((n) => db.doc(cloud.base + n).get()));
+    const data = snaps.map((s) => (s && s.exists ? s.data() : null));
+    const before = JSON.stringify(S);
+    if (data[0]) {
+      const del = new Set([...(data[0].deleted || []), ...S.deleted]);
+      const byId = new Map();
+      for (const p of [...(data[0].list || []), ...S.profiles]) if (!del.has(p.id)) byId.set(p.id, byId.get(p.id) || { ...p });
+      S.profiles = [...byId.values()];
+      S.deleted = [...del];
+      if (!S.activeId) S.activeId = data[0].activeId || null;
+    }
+    if (data[1]) S.draws = { ...(data[1].map || {}), ...S.draws };
+    if (data[2]) {
+      const m = new Map();
+      for (const h of [...(data[2].list || []), ...S.history]) if (!m.has(hkey(h))) m.set(hkey(h), { ...h, lines: h.lines.map((l) => [...l]) });
+      S.history = [...m.values()].sort((a, b) => a.ts - b.ts);
+    }
+    if (data[3]) {
+      const del = new Set([...(data[3].deleted || []), ...S.tdel]);
+      const m = new Map();
+      for (const t of [...(data[3].list || []), ...S.tickets]) if (!del.has(t.id) && !m.has(t.id)) m.set(t.id, { ...t, games: t.games.map((g) => ({ n: [...g.n], kind: g.kind || '' })) });
+      S.tickets = [...m.values()].sort((a, b) => a.ts - b.ts);
+      S.tdel = [...del];
+      if (!S.tickets.length || !before.includes('"tickets":[{')) S.tmode = data[3].mode === 'shared' ? 'shared' : S.tmode;
+    }
+    if (!S.profiles.some((p) => p.id === S.activeId)) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
+    cloud.ready = true;
+    UI.cloud = 'account';
+    saveLocal();
+    names.forEach((n, i) => { if (!data[i] || JSON.stringify(S) !== before) { pending[n] = true; pump(n); } });
+    render();
+  } catch (e) { cloud = null; }
+}
+
+/* ================= 도우미 ================= */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const active = () => S.profiles.find((p) => p.id === S.activeId) || null;
+const ballCls = (n) => (n <= 10 ? 'b1' : n <= 20 ? 'b2' : n <= 30 ? 'b3' : n <= 40 ? 'b4' : 'b5');
+const ball = (n, cls = '') => `<span class="ball ${ballCls(n)} ${cls}">${n}</span>`;
+const DOW = ['월', '화', '수', '목', '금'];
+const TYPE_KO = { day: '오늘', week: '이번 주', month: '이번 달', mine: '내 로또' };
+const TYPE_TAG = { day: '일', week: '주', month: '월' };
+const drawTime = (r) => { const d = C.dateOfRound(r); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 20, 45); };
+const drawn = (r) => Date.now() >= drawTime(r).getTime();
+const roundLabel = (r) => { const d = C.ymd(C.dateOfRound(r)); return `제${r}회 (${d.m}/${d.d} 추첨)`; };
+
+function birthText(p) {
+  const t = p.timeKnown ? ` ${pad(p.hh)}:${pad(p.mm)}` : ' 시간 모름';
+  return `${p.cal === 'lunar' ? '음력' : '양력'} ${p.y}.${pad(p.m)}.${pad(p.d)}${p.cal === 'lunar' && p.leap ? '(윤달)' : ''}${t}`;
+}
+
+const todayKey = () => C.keyOf(C.ymd(new Date()));
+// 프로필별 표시 시작일: 앱을 처음 쓴 달의 1일. 그 달 1일부터의 평일 번호를 (지난 날짜 포함) 표시
+function ensureSince(p) {
+  let v = p.since;
+  if (!v) {
+    const ts = S.history.filter((h) => h.pid === p.id).map((h) => h.ts).filter((t) => t > 1e12);
+    v = ts.length ? C.keyOf(C.ymd(new Date(Math.min(...ts)))) : todayKey();
+  }
+  v = v.slice(0, 8) + '01';
+  if (p.since === v) return false;
+  p.since = v;
+  return true;
+}
+// 프로필의 기간별 번호 (같은 날에는 항상 동일)
+function compute(p, type, today) {
+  const P = C.profilePillars(p);
+  if (!P) return null;
+  const info = C.periodInfo(type, today);
+  const f = C.fortune(P, info);
+  if (type === 'month') return { P, info, f, lines: [], days: [] }; // 이번 달: 운 설명 + 요일별 번호 목록
+  if (type === 'day') {
+    // 오늘: 이번 주 요일별 번호 중 오늘 요일의 1줄 (토·일은 없음)
+    const wd = today.getDay();
+    if (wd === 0 || wd === 6) return { P, info, f, lines: [], days: [], weekend: true };
+    const w = compute(p, 'week', today);
+    return { P, info, f, lines: [w.lines[wd - 1]], days: [w.days[wd - 1]], skip: 0 };
+  }
+  // 이번 주(월~일): 월~금 각 요일의 일진으로 1줄씩
+  const seed = `${C.profileSeed(p.name, P)}|${type}|${info.key}`;
+  const sat = C.weekSat(today), lines = [], days = [], seen = new Set();
+  let skip = 0;
+  for (let i = 0; i < 5; i++) {
+    const dt = C.addDays(sat, i - 5), di = C.periodInfo('day', dt), df = C.fortune(P, di);
+    for (let a = 0; a < 50; a++) {
+      const l = C.luckyLines(`${seed}|d${i}|${a}`, df.w, 1)[0];
+      if (!seen.has(l.join(','))) { seen.add(l.join(',')); lines.push(l); break; }
+    }
+    const x = C.ymd(dt);
+    if (p.since && C.keyOf(x) < p.since) skip = i + 1; // 표시 시작일(첫 달 1일) 전 날짜는 제외
+    days.push({ dow: DOW[i], md: `${x.m}/${x.d}`, p: di.parts[0].p, dom: df.dom, rel: df.rel, ws: C.wealthScore(P, di) });
+  }
+  return { P, info, f, lines, days, skip };
+}
+// 표시 시작일이 든 주부터 이번 주까지의 요일별 번호를 기록으로 남김 (지난 날짜도 같은 규칙으로 계산)
+function record(p, today) {
+  let changed = ensureSince(p);
+  if (changed) save('profiles');
+  const cur = C.weekSat(today);
+  // 정리: 예전 방식의 월 5줄·추첨 전 '오늘' 기록, 아직 시작하지 않은 주의 기록
+  const keep = S.history.filter((h) => !(h.type === 'month'
+    || (h.type === 'day' && !C.targetRounds(h.type, h.key).some(drawn))
+    || (h.type === 'week' && C.fromKey(h.key) > cur)));
+  if (keep.length !== S.history.length) { S.history = keep; changed = true; }
+  let sat = C.weekSat(C.fromKey(p.since));
+  for (let n = 0; sat <= cur && n < 120; n++, sat = C.addDays(sat, 7)) {
+    const r = compute(p, 'week', sat);
+    if (!r || r.skip >= 5) continue;
+    const k = `${p.id}|week|${r.info.key}`;
+    const old = S.history.find((h) => hkey(h) === k);
+    if (!old) {
+      S.history.push({ pid: p.id, type: 'week', key: r.info.key, label: r.info.label, lines: r.lines, dow: true, skip: r.skip, ts: Date.now() });
+      changed = true;
+    } else if (!old.dow && !C.targetRounds('week', old.key).some(drawn)) {
+      old.lines = r.lines; old.dow = true; old.skip = r.skip; // 요일별 방식 이전 기록(추첨 전)만 새 방식으로 교체
+      changed = true;
+    }
+  }
+  if (changed) save('history');
+}
+
+/* ================= 화면: 번호 ================= */
+// 오행의 전통 대응(색·방위·시간)
+const POINT = [
+  { color: '초록·청색', dir: '동쪽', time: '새벽 3~7시', si: '인·묘시', digit: '3·8' },
+  { color: '빨강·분홍', dir: '남쪽', time: '오전 9시~오후 1시', si: '사·오시', digit: '2·7' },
+  { color: '노랑·황토색', dir: '중앙', time: '오전 7~9시, 오후 1~3시', si: '진·미시', digit: '5·0' },
+  { color: '흰색·은색', dir: '서쪽', time: '오후 3~7시', si: '신·유시', digit: '4·9' },
+  { color: '검정·남색', dir: '북쪽', time: '밤 9시~새벽 1시', si: '해·자시', digit: '1·6' },
+];
+// ① 평일: 오늘의 행운 포인트
+function pointCard(f) {
+  const e = f.dom, pt = POINT[e];
+  return `<section class="card point"><div class="card-h"><h2>오늘의 행운 포인트</h2><span class="chip strong e${e}t">${C.EL_KO[e]}(${C.EL[e]}) 기운</span></div>
+    <div class="tiles">
+      <div class="tile"><span>색</span><b><i class="dot e${e}"></i>${pt.color}</b></div>
+      <div class="tile"><span>방향</span><b>${pt.dir}</b></div>
+      <div class="tile"><span>시간대</span><b>${pt.time}</b><small>${pt.si}</small></div>
+      <div class="tile"><span>끝자리 숫자</span><b>${pt.digit}</b></div>
+    </div>
+    <p class="muted tnote">오늘 강한 오행의 전통 대응(색·방위·시간)을 따른 재미 요소입니다.</p></section>`;
+}
+const cdText = (ts, done) => {
+  const m = Math.ceil((ts - Date.now()) / 60000);
+  if (m <= 0) return done;
+  return (m >= 60 ? `${Math.floor(m / 60)}시간 ` : '') + `${m % 60}분 남음`;
+};
+const cd = (ts, done) => `<span class="cd" data-cd="${ts}" data-done="${done}">${cdText(ts, done)}</span>`;
+// ③ 토요일: 추첨일 안내
+function drawDayCard(p, today) {
+  const w = compute(p, 'week', today), r = C.roundOfSaturday(today);
+  const at = (h, m) => new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, m).getTime();
+  const over = drawn(r);
+  return `<section class="card drawday"><div class="card-h"><h2>오늘은 추첨일</h2><span class="muted">제${r}회</span></div>
+    ${over ? `<p class="ftext">추첨이 끝났습니다. 당첨 여부를 확인해 보세요.</p><div class="btns"><button class="btn primary" data-act="tab" data-v="check">당첨조회로 가기</button></div>`
+      : `<div class="times"><div class="trow"><span>판매 마감 <b>오후 8:00</b></span>${cd(at(20, 0), '마감')}</div><div class="trow"><span>추첨 <b>오후 8:35</b></span>${cd(at(20, 35), '추첨 중')}</div></div>`}
+    <h3>이번 주 내 번호</h3>
+    ${w.skip >= 5 ? '<p class="muted">이번 주에 받은 번호가 없습니다.</p>' : `<div class="lines compact">${w.lines.map((l, i) => (i < w.skip ? '' : `<div class="line"><span class="lno">${DOW[i]}</span>${l.map((n) => ball(n)).join('')}</div>`)).join('')}</div>`}</section>`;
+}
+// ④ 일요일: 이번 주 추첨 결과 + 다음 주 미리보기
+function sundayCards(p, today) {
+  const lastSat = C.addDays(today, -1), key = C.keyOf(C.ymd(lastSat)), r = C.roundOfSaturday(lastSat);
+  const h = S.history.find((x) => x.pid === p.id && x.type === 'week' && x.key === key);
+  const d = S.draws[r];
+  let body;
+  const sk = h ? h.skip || 0 : 0;
+  if (!h) body = '<p class="ftext">이번 주에 받은 번호가 없습니다.</p>';
+  else if (!d) body = `<p class="ftext">이번 주 번호가 기록되어 있습니다. 당첨번호를 조회하면 결과를 보여 드립니다.</p><div class="btns"><button class="btn small primary" data-act="fetch" data-r="${r}" ${UI.busyRound === r ? 'disabled' : ''}>${UI.busyRound === r ? '조회 중…' : '당첨번호 조회'}</button></div>`;
+  else {
+    const rs = h.lines.slice(sk).map((l) => C.rankOf(l, d));
+    const wins = rs.filter((x) => x.rank), best = Math.max(...rs.map((x) => x.hit));
+    body = `<p class="ftext">${wins.length ? `<b>${Math.min(...wins.map((x) => x.rank))}등 당첨</b>이 있습니다. (당첨 ${wins.length}줄)` : `당첨된 줄은 없습니다. 가장 많이 맞은 줄은 ${best}개입니다.`}</p>
+      <div class="win-nums wl2">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}</div>
+      <div class="lines compact">${h.lines.map((l, i) => (i < sk ? '' : lineResult(l, d, h.dow ? DOW[i] : ''))).join('')}</div>`;
+  }
+  const w = compute(p, 'week', C.addDays(today, 1));
+  let bi = 0;
+  w.days.forEach((x, i) => { if (x.ws > w.days[bi].ws + 1e-9) bi = i; });
+  const b = w.days[bi];
+  return `<section class="card lastweek"><div class="card-h"><h2>이번 주 추첨 결과</h2><span class="muted">${roundLabel(r)}</span></div>${body}</section>
+  <section class="card preview"><div class="card-h"><h2>다음 주 미리보기</h2><span class="muted">${esc(w.info.label)}</span></div>
+    <div class="week5">${w.days.map((x, i) => `<div class="wd ${i === bi ? 'best' : ''}"><b>${x.dow}</b><span>${x.md}</span><em class="e${x.dom}t">${C.EL_KO[x.dom]}</em><small>${x.rel}</small></div>`).join('')}</div>
+    <p class="ftext">다음 주는 <b>${b.dow}요일(${b.md})</b>에 재물 기운이 가장 강합니다. ${C.gz(b.p)}일로 ${C.EL_KO[b.dom]} 기운이 강한 날입니다.</p>
+    <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 봤습니다. 번호는 월요일부터 이번 주 탭에 표시됩니다.</p></section>`;
+}
+// 이번 달: 1일부터 이번 주까지의 평일 번호 목록
+function monthCard(p, today) {
+  const t = C.ymd(today), cur = C.weekSat(today);
+  const hs = S.history.filter((h) => h.pid === p.id && h.type === 'week' && C.fromKey(h.key) <= cur).sort((a, b) => (a.key < b.key ? -1 : 1));
+  let total = 0, wins = 0, nb = 0;
+  const groups = hs.map((h) => {
+    const sat = C.fromKey(h.key), r = C.roundOfSaturday(sat), d = S.draws[r], sk = h.skip || 0, bt = boughtSet(p, r);
+    const rows = [];
+    h.lines.forEach((l, i) => {
+      const x = C.ymd(C.addDays(sat, i - 5));
+      if (i < sk || x.y !== t.y || x.m !== t.m) return; // 다른 달의 날짜는 그 달 탭에 표시
+      const res = d ? C.rankOf(l, d) : null;
+      total++; if (res && res.rank) wins++;
+      if (bt.has(l.join(','))) nb++;
+      rows.push(`<div class="line ${bt.has(l.join(',')) ? 'bt' : ''}"><span class="mday"><b>${x.d}</b>${DOW[i]}</span>${l.map((n) => ball(n, d ? (d.n.includes(n) ? 'hit' : (res.rank === 2 && n === d.b ? 'hit bonus' : 'miss')) : '')).join('')}<span class="rank ${res && res.rank ? 'win r' + res.rank : ''}">${res ? (res.rank ? res.rank + '등' : res.hit + '개') : ''}</span></div>`);
+    });
+    if (!rows.length) return '';
+    return `<div class="mgroup"><div class="rhead"><span>${roundLabel(r)}</span>${drawStatus(r)}</div><div class="lines mlist">${rows.join('')}</div></div>`;
+  }).join('');
+  return `<section class="card month"><div class="card-h"><h2>이번 달 번호</h2><span class="muted">${total ? `${total}줄${wins ? ` · 당첨 ${wins}줄` : ''}` : ''}</span></div>
+    ${groups || `<p class="ftext">아직 표시할 번호가 없습니다.</p>`}
+    <p class="muted dnote">${t.m}월 1일부터 이번 주까지의 평일(월~금) 번호입니다. 지난 날짜도 그날의 운으로 뽑은 번호를 보여 주며, 추첨이 끝난 주는 일치 개수와 등수를 함께 표시합니다.${nb ? ' 날짜가 주황색인 줄은 구입한 번호입니다.' : ''}</p></section>`;
+}
+function pillarCard(P, p) {
+  const cols = [['시', P.hour], ['일', P.day], ['월', P.month], ['년', P.year]];
+  const cell = (x, isStem) => {
+    if (!x) return '<div class="gz none">?</div>';
+    const i = isStem ? x.s : x.b, el = isStem ? C.stemEl(i) : C.branchEl(i);
+    return `<div class="gz e${el}"><b>${isStem ? C.STEMS[i] : C.BRANCHES[i]}</b><small>${isStem ? C.STEMS_KO[i] : C.BRANCHES_KO[i]}·${C.EL_KO[el]}</small></div>`;
+  };
+  const nat = C.natalElements(P), tot = nat.reduce((a, b) => a + b, 0);
+  const s = C.solarBirth(p);
+  const term = !p.timeKnown && s ? C.termOnDate(s.y, s.m, s.d) : null;
+  return `<section class="card">
+    <div class="card-h"><h2>${esc(p.name)}님의 사주</h2><span class="muted">${esc(birthText(p))}</span></div>
+    <div class="pillars">${cols.map(([n, x]) => `<div class="pcol"><span class="plabel">${n}주${n === '일' ? ' · 나' : ''}</span>${cell(x, true)}${cell(x, false)}</div>`).join('')}</div>
+    <div class="elbar">${nat.map((v, e) => `<div class="elrow"><span class="eln e${e}t">${C.EL_KO[e]}${C.EL[e]}</span><span class="track"><i class="e${e}" style="width:${(v / tot) * 100}%"></i></span><span class="elv">${v}</span></div>`).join('')}</div>
+    ${term ? `<p class="note warn">태어난 날이 절기가 바뀌는 날입니다(${term} 절입). 태어난 시간에 따라 월주가 달라질 수 있어, 시간을 입력하면 더 정확합니다.</p>` : ''}
+  </section>`;
+}
+
+function periodCards(p, today, r) {
+  const { info, f, lines, days, weekend, skip } = r;
+  const isDay = info.type === 'day';
+  const rounds = C.targetRounds(info.type, info.key);
+  const bt = isDay || info.type === 'week' ? boughtSet(p, rounds[0]) : new Set();
+  return `  <section class="card">
+    <div class="card-h"><h2>${TYPE_KO[info.type]}의 운</h2><span class="muted">${esc(info.label)}</span></div>
+    <div class="chips">${info.parts.map((x) => `<span class="chip">${x.name} <b>${C.gz(x.p)}</b> ${C.gzKo(x.p)}</span>`).join('')}<span class="chip strong e${f.dom}t">${C.EL_KO[f.dom]}(${C.EL[f.dom]}) 강함 · ${f.rel}</span></div>
+    ${f.lines.map((l) => `<p class="ftext">${esc(l)}</p>`).join('')}
+  </section>
+  ${info.type === 'month' ? monthCard(p, today) : weekend ? `<section class="card weekend"><div class="card-h"><h2>오늘의 행운 번호</h2></div>
+    <p class="ftext">토요일과 일요일에는 번호를 뽑지 않습니다. 월~금 요일별 번호는 <button class="link big" data-act="period" data-v="week">이번 주</button> 탭에서 볼 수 있습니다.</p></section>${today.getDay() === 6 ? drawDayCard(p, today) : sundayCards(p, today)}` : `<section class="card">
+    <div class="card-h"><h2>${isDay ? '오늘의 행운 번호' : '이번 주 행운 번호'}</h2><span class="muted">${roundLabel(rounds[0])}와 비교</span></div>
+    ${skip >= 5 ? '<p class="ftext">이번 주에 표시할 번호가 없습니다. 월요일이 되면 새 주 번호가 나옵니다.</p>' : `<div class="lines bydow">${lines.map((l, i) => (i < skip ? '' : `<div class="dcap"><b>${days[i].dow}요일</b> ${days[i].md} · <span class="hj">${C.gz(days[i].p)}</span> ${C.gzKo(days[i].p)} · <span class="e${days[i].dom}t">${C.EL_KO[days[i].dom]} 강함</span> · ${days[i].rel}</div><div class="line"><span class="lno">${days[i].dow}</span>${l.map((n) => ball(n)).join('')}${bt.has(l.join(',')) ? '<span class="bought">구입</span>' : ''}</div>`)).join('')}</div>
+    <p class="muted dnote">${isDay ? '오늘 일진의 오행을 반영한 1줄입니다. 이번 주 탭의 같은 요일 줄과 같은 번호입니다.' : '월~금 요일마다 그날 일진의 오행을 반영해 1줄씩 뽑았습니다.'} 끝자리 3·8은 목, 2·7은 화, 5·0은 토, 4·9는 금, 1·6은 수로 봅니다.</p>`}
+  </section>${isDay ? pointCard(f) : ''}`}
+`;
+}
+function viewNum() {
+  const p = active();
+  if (!p) {
+    return `<section class="card empty"><h2>사주를 먼저 등록해 주세요</h2>
+      <p class="muted">생년월일과 태어난 시간으로 사주를 계산하고, 월~금 요일마다 그날의 운에 맞춘 번호를 1줄씩 뽑아 드립니다.</p>
+      <button class="btn primary" data-act="new">프로필 등록</button></section>`;
+  }
+  const today = new Date();
+  record(p, today);
+  const mine = UI.period === 'mine';
+  const r = compute(p, mine ? 'week' : UI.period, today);
+  if (!r) return `<section class="card empty"><h2>사주를 계산할 수 없습니다</h2><p class="muted">생년월일을 확인해 주세요. (지원 범위 1900~2050년)</p><button class="btn" data-act="edit" data-id="${p.id}">프로필 수정</button></section>`;
+  return `${pillarCard(r.P, p)}
+  <div class="seg four" role="tablist">${['day', 'week', 'month', 'mine'].map((t) => `<button role="tab" aria-selected="${UI.period === t}" class="${UI.period === t ? 'on' : ''}" data-act="period" data-v="${t}">${TYPE_KO[t]}</button>`).join('')}</div>
+  ${mine ? mineCards(p) : periodCards(p, today, r)}
+  <p class="disclaimer">재미로 보는 번호입니다. 어떤 번호 조합이든 당첨 확률은 같습니다. 같은 기간에는 다시 열어도 같은 번호가 나옵니다.</p>`;
+}
+
+/* ================= 내 로또 (구입한 로또) ================= */
+const KIND = { q: '자동', m: '수동' };
+// 보기 범위: 프로필별 / 모두 함께
+const myTickets = (p) => S.tickets.filter((t) => S.tmode === 'shared' || t.pid === p.id);
+function boughtSet(p, round) {
+  const set = new Set();
+  myTickets(p).forEach((t) => { if (t.round === round) t.games.forEach((g) => set.add(g.n.join(','))); });
+  return set;
+}
+// 구입한 줄이 행운번호와 같은지: 같으면 '프로필 · 요일'
+function luckyMatch(p, round, n) {
+  const k = n.join(',');
+  for (const h of S.history) {
+    if (h.type !== 'week' || C.roundOfSaturday(C.fromKey(h.key)) !== round) continue;
+    if (S.tmode !== 'shared' && h.pid !== p.id) continue;
+    const i = h.lines.findIndex((l, idx) => idx >= (h.skip || 0) && l.join(',') === k);
+    if (i >= 0) { const o = S.profiles.find((x) => x.id === h.pid); return `${h.pid !== p.id && o ? o.name + ' · ' : ''}${DOW[i]}요일`; }
+  }
+  return '';
+}
+// 지금 살 수 있는 회차 (토요일 오후 8시 판매 마감 이후는 다음 회차)
+function buyRound() {
+  const now = new Date(), sat = C.weekSat(now), r = C.roundOfSaturday(sat);
+  return now.getTime() >= new Date(sat.getFullYear(), sat.getMonth(), sat.getDate(), 20, 0).getTime() ? r + 1 : r;
+}
+function gameRow(p, round, g, i, d) {
+  const res = d ? C.rankOf(g.n, d) : null, lm = luckyMatch(p, round, g.n);
+  return `<div class="line"><span class="lno">${'ABCDE'[i]}</span>${g.n.map((n) => ball(n, d ? (d.n.includes(n) ? 'hit' : (res.rank === 2 && n === d.b ? 'hit bonus' : 'miss')) : '')).join('')}${KIND[g.kind] ? `<span class="kind">${KIND[g.kind]}</span>` : ''}<span class="rank ${res && res.rank ? 'win r' + res.rank : ''}">${res ? (res.rank ? res.rank + '등' : res.hit + '개') : ''}</span></div>${lm ? `<div class="lm">행운번호와 같은 줄입니다 (${esc(lm)})</div>` : ''}`;
+}
+function ticketBlock(p, t, d, withDel) {
+  const o = S.profiles.find((x) => x.id === t.pid), dt = C.ymd(new Date(t.ts));
+  const ask = UI.delAsk === t.id;
+  return `<div class="ticket"><div class="thead"><span class="muted">${t.src === 'qr' ? 'QR 등록' : '직접 입력'} · ${dt.m}/${dt.d}${S.tmode === 'shared' && o ? ' · ' + esc(o.name) : ''}</span>${withDel ? (ask ? `<span><button class="link" data-act="delno">취소</button><button class="link" data-act="tdelyes" data-id="${t.id}">삭제 확인</button></span>` : `<button class="link" data-act="tdel" data-id="${t.id}">삭제</button>`) : ''}</div>
+    <div class="lines mlist">${t.games.map((g, i) => gameRow(p, t.round, g, i, d)).join('')}</div></div>`;
+}
+const drawStatus = (r) => { const d = S.draws[r]; return d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}</span>` : drawn(r) ? `<button class="btn small primary" data-act="fetch" data-r="${r}" ${UI.busyRound === r ? 'disabled' : ''}>${UI.busyRound === r ? '조회 중…' : '당첨번호 조회'}</button>` : '<span class="muted">추첨 전</span>'; };
+function mineCards(p) {
+  const ts = myTickets(p), rounds = [...new Set(ts.map((t) => t.round))].sort((a, b) => b - a);
+  const games = ts.reduce((a, t) => a + t.games.length, 0);
+  const list = rounds.map((r) => `<div class="mgroup"><div class="rhead"><span>${roundLabel(r)}</span>${drawStatus(r)}</div>${ts.filter((t) => t.round === r).sort((a, b) => b.ts - a.ts).map((t) => ticketBlock(p, t, S.draws[r], true)).join('')}</div>`).join('');
+  return `<section class="card mine"><div class="card-h"><h2>내 로또 등록</h2><span class="muted">구입한 로또</span></div>
+    <div class="addbtns">${CAN_SCAN ? '<button class="btn primary wide" data-act="scan">QR 스캔 (카메라)</button>' : ''}<label class="btn ${CAN_SCAN ? '' : 'primary'} filebtn">QR 사진으로 등록<input type="file" id="qrfile" accept="image/*"></label><button class="btn" data-act="tnew">QR 주소·번호 입력</button></div>
+    <p class="muted tnote">${CAN_SCAN ? '카메라로 용지의 QR을 비추면 회차와 번호를 읽습니다. 잘 안 되면 QR을 찍은 사진을 올리거나,' : '용지의 QR을 찍은 사진을 올리면 회차와 번호를 읽습니다. 사진이 안 읽히면'} QR 주소를 붙여넣거나 번호를 직접 입력할 수 있습니다.</p>
+    <div class="fld modefld"><span>저장·보기 범위</span><div class="seg two"><button class="${S.tmode === 'profile' ? 'on' : ''}" data-act="tmode" data-v="profile">프로필별로 따로</button><button class="${S.tmode === 'shared' ? 'on' : ''}" data-act="tmode" data-v="shared">모두 함께</button></div></div>
+  </section>
+  <section class="card minelist"><div class="card-h"><h2>${S.tmode === 'shared' ? '구입한 로또 (전체)' : esc(p.name) + '님이 구입한 로또'}</h2><span class="muted">${games ? games + '줄' : ''}</span></div>
+    ${list || '<p class="ftext">아직 등록한 로또가 없습니다.</p>'}</section>`;
+}
+
+/* ================= 화면: 당첨조회 ================= */
+function lineResult(line, d, tag, bt) {
+  const r = C.rankOf(line, d);
+  const balls = line.map((n) => ball(n, d.n.includes(n) ? 'hit' : (r.rank === 2 && n === d.b ? 'hit bonus' : 'miss'))).join('');
+  return `<div class="line ${bt ? 'bt' : ''}">${tag ? `<span class="lno">${tag}</span>` : ''}${balls}<span class="rank ${r.rank ? 'win r' + r.rank : ''}">${r.rank ? r.rank + '등' : r.hit + '개'}</span></div>`;
+}
+function viewCheck() {
+  const p = active();
+  if (!p) return `<section class="card empty"><h2>등록된 프로필이 없습니다</h2><button class="btn primary" data-act="new">프로필 등록</button></section>`;
+  record(p, new Date());
+  const hist = S.history.filter((h) => h.pid === p.id && h.type === 'week');
+  const ts = myTickets(p);
+  const byRound = new Map();
+  const slot = (r) => { if (!byRound.has(r)) byRound.set(r, { h: null, ts: [] }); return byRound.get(r); };
+  hist.forEach((h) => { slot(C.roundOfSaturday(C.fromKey(h.key))).h = h; });
+  ts.forEach((t) => slot(t.round).ts.push(t));
+  if (!byRound.size) return `<section class="card empty"><h2>아직 기록이 없습니다</h2><p class="muted">평일(월~금) 번호가 나오거나 내 로또를 등록하면 여기에 기록되고, 추첨 후 당첨 여부를 비교합니다.</p></section>`;
+  const rounds = [...byRound.keys()].sort((a, b) => b - a);
+  const need = rounds.filter((r) => drawn(r) && !S.draws[r]);
+  const sl = [0, 0, 0, 0, 0, 0], st = [0, 0, 0, 0, 0, 0];
+  let nl = 0, nt = 0;
+  rounds.forEach((r) => {
+    const d = S.draws[r], x = byRound.get(r);
+    if (!d) return;
+    if (x.h) x.h.lines.slice(x.h.skip || 0).forEach((l) => { sl[C.rankOf(l, d).rank]++; nl++; });
+    x.ts.forEach((t) => t.games.forEach((g) => { st[C.rankOf(g.n, d).rank]++; nt++; }));
+  });
+  const needHtml = need.length ? `<section class="card"><div class="card-h"><h2>당첨번호가 필요한 회차</h2></div>
+    ${need.map((r) => `<div class="needrow"><span>${roundLabel(r)}</span><button class="btn small primary" data-act="fetch" data-r="${r}" ${UI.busyRound === r ? 'disabled' : ''}>${UI.busyRound === r ? '조회 중…' : '조회'}</button></div>`).join('')}
+    <p class="muted">자동 조회를 먼저 시도하고, 안 되면 직접 입력 화면으로 넘어갑니다.</p></section>` : '';
+  const statRow = (cls, name, n, v) => `<div class="statrow ${cls}"><div class="sname"><b>${name}</b><span class="muted">${n}줄 비교</span></div>
+    <div class="stats">${[1, 2, 3, 4, 5].map((k) => `<div class="stat ${v[k] ? 'has' : ''}"><b>${v[k]}</b><span>${k}등</span></div>`).join('')}<div class="stat"><b>${v[0]}</b><span>낙첨</span></div></div></div>`;
+  const statHtml = nl || nt ? `<section class="card"><div class="card-h"><h2>누적 결과</h2><span class="muted">${S.tmode === 'shared' ? esc(p.name) + '님 행운번호 · 전체 내 로또' : esc(p.name) + '님'}</span></div>
+    ${statRow('s-lucky', '행운번호', nl, sl)}${statRow('s-mine', '내 로또', nt, st)}</section>` : '';
+  const items = rounds.map((r) => {
+    const d = S.draws[r], x = byRound.get(r), h = x.h, bt = boughtSet(p, r);
+    const head = d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}<button class="link" data-act="manual" data-r="${r}">수정</button></span>` : `<span class="muted">${drawn(r) ? '당첨번호 필요' : '추첨 전'}</span>`;
+    const lucky = h ? `<div class="sub"><h3><span class="tag t-week">행</span>행운번호 <span class="muted">${esc(h.label)}</span></h3>
+      <div class="lines">${h.lines.map((l, i) => (i < (h.skip || 0) ? '' : d ? lineResult(l, d, DOW[i], bt.has(l.join(','))) : `<div class="line ${bt.has(l.join(',')) ? 'bt' : ''}"><span class="lno">${DOW[i]}</span>${l.map((n) => ball(n)).join('')}</div>`)).join('')}</div></div>` : '';
+    const mine = x.ts.length ? `<div class="sub"><h3><span class="tag t-day">내</span>내 로또 <span class="muted">${x.ts.reduce((a, t) => a + t.games.length, 0)}줄</span></h3>
+      ${x.ts.sort((a, b) => b.ts - a.ts).map((t) => ticketBlock(p, t, d, false)).join('')}</div>` : '';
+    return `<section class="card hist"><div class="rhead"><span>${roundLabel(r)}</span>${head}</div>${lucky}${mine}</section>`;
+  }).join('');
+  return `${needHtml}${statHtml}${items}
+    ${[...byRound.values()].some((x) => x.h && x.ts.length) ? '<p class="disclaimer">요일이 주황색인 행운번호는 구입한 번호입니다.</p>' : ''}
+    <button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>`;
+}
+
+/* ================= 화면: 가족 ================= */
+function formHtml() {
+  const f = UI.form;
+  return `<section class="card"><div class="card-h"><h2>${f.id ? '프로필 수정' : '프로필 등록'}</h2></div>
+  <form id="pform" novalidate>
+    <label class="fld"><span>이름</span><input name="name" maxlength="12" value="${esc(f.name)}" placeholder="예: 나, 아내, 큰딸" autocomplete="off"></label>
+    <div class="fld"><span>달력</span><div class="radio"><label><input type="radio" name="cal" value="solar" ${f.cal === 'solar' ? 'checked' : ''}> 양력</label><label><input type="radio" name="cal" value="lunar" ${f.cal === 'lunar' ? 'checked' : ''}> 음력</label>
+      <label class="${f.cal === 'lunar' ? '' : 'off'}" id="leapwrap"><input type="checkbox" name="leap" ${f.leap ? 'checked' : ''}> 윤달</label></div></div>
+    <div class="fld"><span>생년월일</span><div class="row3"><input name="y" inputmode="numeric" placeholder="년(4자리)" value="${f.y}"><input name="m" inputmode="numeric" placeholder="월" value="${f.m}"><input name="d" inputmode="numeric" placeholder="일" value="${f.d}"></div></div>
+    <div class="fld"><span>태어난 시간</span><div class="row3"><input name="hh" inputmode="numeric" placeholder="시(0~23)" value="${f.hh}" ${f.timeKnown ? '' : 'disabled'}><input name="mm" inputmode="numeric" placeholder="분" value="${f.mm}" ${f.timeKnown ? '' : 'disabled'}><label class="chk"><input type="checkbox" name="unknown" ${f.timeKnown ? '' : 'checked'}> 모름</label></div></div>
+    <label class="chk wide"><input type="checkbox" name="adj30" ${f.adj30 ? 'checked' : ''}> 시간을 30분 늦춰 계산 (한국 경도 보정, 23:30~01:30을 자시로 봄)</label>
+    <p class="err" id="ferr" role="alert">${esc(f.err || '')}</p>
+    <div class="btns"><button type="button" class="btn" data-act="cancel">취소</button><button type="submit" class="btn primary">저장</button></div>
+  </form></section>`;
+}
+function viewFam() {
+  if (UI.form) return formHtml();
+  const list = S.profiles.map((p) => {
+    const P = C.profilePillars(p);
+    const sj = P ? ['year', 'month', 'day', 'hour'].map((k) => (P[k] ? C.gz(P[k]) : '??')).join(' ') : '계산 불가';
+    const ask = UI.delAsk === p.id;
+    return `<section class="card prof ${p.id === S.activeId ? 'cur' : ''}">
+      <div class="card-h"><h2>${esc(p.name)}</h2><span class="muted">${esc(birthText(p))}</span></div>
+      <p class="sj">${sj}</p>
+      <div class="btns">${ask ? `<span class="muted">기록과 등록한 로또도 함께 삭제됩니다.</span><button class="btn small" data-act="delno">취소</button><button class="btn small danger" data-act="delyes" data-id="${p.id}">삭제</button>`
+        : `<button class="btn small" data-act="del" data-id="${p.id}">삭제</button><button class="btn small" data-act="edit" data-id="${p.id}">수정</button><button class="btn small primary" data-act="use" data-id="${p.id}">${p.id === S.activeId ? '선택됨' : '선택'}</button>`}</div>
+    </section>`;
+  }).join('');
+  return `${list || '<section class="card empty"><h2>등록된 프로필이 없습니다</h2><p class="muted">본인과 가족을 각각 등록할 수 있습니다.</p></section>'}
+    <button class="btn primary block" data-act="new">프로필 추가</button>
+    <p class="disclaimer">입력한 생년월일은 ${UI.cloud === 'account' ? '이 기기와 내 Claude 계정의 비공개 저장 공간에만' : '이 기기에만'} 저장됩니다.</p>`;
+}
+
+/* ================= 모달: 당첨번호 입력 ================= */
+function ticketModalHtml(m) {
+  return `<div class="modal" role="dialog" aria-modal="true" aria-label="내 로또 등록"><form class="sheet" id="tform" novalidate>
+    <h2>내 로또 등록</h2>
+    ${m.msg ? `<p class="note ${m.ok ? '' : 'warn'}">${esc(m.msg)}</p>` : ''}
+    <div class="fld"><span>QR 주소 붙여넣기 (선택)</span><div class="pasterow"><input name="qr" value="${esc(m.qr)}" placeholder="https://qr.dhlottery.co.kr/?v=…" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="btn" data-act="tparse">읽기</button></div></div>
+    <label class="fld"><span>회차</span><input name="r" inputmode="numeric" value="${m.r}" class="short2"></label>
+    <div class="fld"><span>번호 (산 줄만 입력, 최대 5줄)</span>${m.rows.map((row, i) => `<div class="trow6"><b>${'ABCDE'[i]}</b>${row.map((v, j) => `<input name="g${i}_${j}" inputmode="numeric" maxlength="2" value="${v}" aria-label="${'ABCDE'[i]}줄 ${j + 1}번째 번호">`).join('')}</div>`).join('')}</div>
+    <button type="button" class="btn small" data-act="tfill">이 회차의 내 행운번호 채우기</button>
+    <p class="err" id="terr" role="alert">${esc(m.err || '')}</p>
+    <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button><button type="submit" class="btn primary">저장</button></div>
+  </form></div>`;
+}
+const blankRows = () => [0, 1, 2, 3, 4].map(() => ['', '', '', '', '', '']);
+function openTicket(parsed, msg, ok) {
+  UI.modal = { kind: 'ticket', r: buyRound(), rows: blankRows(), kinds: [], key: '', orig: null, origRound: null, qr: '', msg: msg || '', ok: !!ok, err: '' };
+  if (parsed) applyParsed(UI.modal, parsed);
+  render();
+}
+function readTicketForm(fm) {
+  const m = UI.modal;
+  m.qr = fm.elements.qr.value.trim(); m.r = fm.elements.r.value.trim();
+  m.rows = [0, 1, 2, 3, 4].map((i) => [0, 1, 2, 3, 4, 5].map((j) => fm.elements[`g${i}_${j}`].value.trim()));
+  return m;
+}
+function applyParsed(m, parsed) {
+  m.r = parsed.round; m.rows = blankRows();
+  parsed.games.forEach((g, i) => { m.rows[i] = g.n.map(String); });
+  m.kinds = parsed.games.map((g) => g.kind); m.key = parsed.key;
+  m.orig = parsed.games.map((g) => g.n.join(',')); m.origRound = parsed.round;
+  m.msg = `QR에서 제${parsed.round}회 ${parsed.games.length}줄을 읽었습니다. 확인한 뒤 저장해 주세요.`; m.ok = true; m.err = '';
+}
+function submitTicket(fm) {
+  const m = readTicketForm(fm), p = active();
+  const r = /^\d+$/.test(String(m.r)) ? Number(m.r) : NaN;
+  const games = [];
+  let err = '';
+  if (!(r >= 1 && r <= 5000)) err = '회차를 확인해 주세요.';
+  m.rows.forEach((row, i) => {
+    if (err || row.every((v) => v === '')) return;
+    const n = row.map((v) => (/^\d+$/.test(v) ? Number(v) : NaN));
+    if (!n.every((x) => x >= 1 && x <= 45) || new Set(n).size !== 6) { err = `${'ABCDE'[i]}줄: 1~45 사이의 서로 다른 번호 6개를 입력해 주세요.`; return; }
+    n.sort((a, b) => a - b);
+    // QR에서 읽은 그대로인 줄만 자동/수동 구분을 유지
+    games.push({ n, kind: m.orig && m.orig[i] === n.join(',') ? m.kinds[i] || '' : '' });
+  });
+  if (!err && !games.length) err = '번호를 한 줄 이상 입력해 주세요.';
+  const same = m.orig && m.orig.length === games.length && games.every((g, i) => g.n.join(',') === m.orig[i]) && Number(m.origRound) === r;
+  const key = same ? m.key : '';
+  if (!err && key && S.tickets.some((t) => t.key === key)) err = '이미 등록한 용지입니다.';
+  if (err) { m.err = err; $('#terr').textContent = err; return; }
+  S.tickets.push({ id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), pid: p.id, round: r, games, src: key ? 'qr' : 'manual', key, ts: Date.now() });
+  UI.modal = null; UI.tab = 'num'; UI.period = 'mine';
+  save('tickets'); render();
+}
+async function decodeQrFile(file) {
+  const bmp = await createImageBitmap(file);
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+  for (const max of [1200, 2000, 700]) {
+    const sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    cv.width = Math.max(1, Math.round(bmp.width * sc)); cv.height = Math.max(1, Math.round(bmp.height * sc));
+    ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
+    const img = ctx.getImageData(0, 0, cv.width, cv.height);
+    const got = jsQR(img.data, cv.width, cv.height);
+    if (got && got.data) return got.data;
+    if (sc === 1 && max >= Math.max(bmp.width, bmp.height)) break; // 더 키울 수 없음
+  }
+  return null;
+}
+// 카메라 QR 스캔 (앱 전용)
+let scan = null;
+function stopScan() {
+  if (!scan) return;
+  clearInterval(scan.timer);
+  scan.stream.getTracks().forEach((t) => t.stop());
+  scan = null;
+}
+async function startScan() {
+  UI.modal = { kind: 'scan' };
+  render();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    const v = $('#qrvideo');
+    if (!UI.modal || UI.modal.kind !== 'scan' || !v) { stream.getTracks().forEach((t) => t.stop()); return; }
+    v.srcObject = stream;
+    await v.play().catch(() => {});
+    const cv = document.createElement('canvas'), ctx = cv.getContext('2d', { willReadFrequently: true });
+    const tick = () => {
+      if (!v.videoWidth) return;
+      const sc = Math.min(1, 960 / Math.max(v.videoWidth, v.videoHeight));
+      cv.width = Math.round(v.videoWidth * sc); cv.height = Math.round(v.videoHeight * sc);
+      ctx.drawImage(v, 0, 0, cv.width, cv.height);
+      const img = ctx.getImageData(0, 0, cv.width, cv.height);
+      const got = jsQR(img.data, cv.width, cv.height, { inversionAttempts: 'dontInvert' });
+      if (!got || !got.data) return;
+      const parsed = C.parseQr(got.data);
+      if (parsed) { stopScan(); openTicket(parsed); } else { const el = $('#scanmsg'); if (el) el.textContent = '로또 용지의 QR이 아닙니다. 용지에 인쇄된 QR을 비춰 주세요.'; }
+    };
+    scan = { stream, timer: setInterval(tick, 300) };
+  } catch (e) {
+    stopScan();
+    openTicket(null, '카메라를 사용할 수 없습니다. 카메라 권한을 허용했는지 확인하거나, QR 주소 붙여넣기·직접 입력을 이용해 주세요.');
+  }
+}
+function modalHtml() {
+  const m = UI.modal;
+  if (!m) return '';
+  if (m.kind === 'scan') return `<div class="modal" role="dialog" aria-modal="true" aria-label="QR 스캔"><div class="sheet scan"><h2>QR 스캔</h2>
+    <div class="vwrap"><video id="qrvideo" playsinline muted autoplay></video><div class="frame"></div></div>
+    <p class="muted" id="scanmsg" role="status">용지의 QR을 네모 안에 맞춰 주세요.</p>
+    <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button></div></div></div>`;
+  if (m.kind === 'ticket') return ticketModalHtml(m);
+  return `<div class="modal" role="dialog" aria-modal="true" aria-label="당첨번호 입력"><form class="sheet" id="mform" novalidate>
+    <h2>당첨번호 입력</h2>
+    ${m.msg ? `<p class="note warn">${esc(m.msg)}</p>` : ''}
+    <label class="fld"><span>회차</span><input name="r" inputmode="numeric" value="${m.r}" placeholder="예: 1255"></label>
+    <div class="fld"><span>당첨번호 6개</span><div class="row6">${[0, 1, 2, 3, 4, 5].map((i) => `<input name="n${i}" inputmode="numeric" maxlength="2" value="${m.n[i]}" aria-label="당첨번호 ${i + 1}">`).join('')}</div></div>
+    <label class="fld"><span>보너스 번호</span><input name="b" inputmode="numeric" maxlength="2" value="${m.b}" class="short"></label>
+    <p class="muted">당첨번호는 <a href="https://www.dhlottery.co.kr/lt645/result${m.r ? '?ltEpsd=' + encodeURIComponent(m.r) : ''}" target="_blank" rel="noopener">동행복권 추첨결과</a>에서 확인할 수 있습니다.</p>
+    <p class="err" id="merr" role="alert">${esc(m.err || '')}</p>
+    <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button><button type="submit" class="btn primary">저장</button></div>
+  </form></div>`;
+}
+function openManual(r, msg) {
+  const d = r && S.draws[r];
+  UI.modal = { r: r || '', n: d ? [...d.n] : ['', '', '', '', '', ''], b: d ? d.b : '', msg: msg || '', err: '' };
+  render();
+}
+async function autoFetch(r) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const res = await fetch(`https://www.dhlottery.co.kr/lt645/selectPstLt645InfoNew.do?srchDir=center&srchLtEpsd=${r}&_=${Date.now()}`, { signal: ctl.signal });
+    const j = await res.json();
+    const list = (j && j.data && j.data.list) || [];
+    const out = {};
+    // 응답에 함께 오는 주변 회차도 같이 저장
+    for (const x of list) {
+      const n = [1, 2, 3, 4, 5, 6].map((i) => Number(x[`tm${i}WnNo`])).sort((p, q) => p - q);
+      const b = Number(x.bnsWnNo), ep = Number(x.ltEpsd);
+      if (Number.isInteger(ep) && ep >= 1 && validDraw(n, b)) out[ep] = { n, b };
+    }
+    if (!out[r]) throw new Error('no data');
+    return out;
+  } finally { clearTimeout(timer); }
+}
+function validDraw(n, b) {
+  const ok = (x) => Number.isInteger(x) && x >= 1 && x <= 45;
+  return n.length === 6 && n.every(ok) && ok(b) && new Set([...n, b]).size === 7;
+}
+
+/* ================= 렌더·이벤트 ================= */
+function render() {
+  const p = active();
+  $('#chips').innerHTML = S.profiles.map((x) => `<button class="pchip ${p && x.id === p.id ? 'on' : ''}" data-act="use" data-id="${x.id}">${esc(x.name)}</button>`).join('');
+  $('#view').innerHTML = UI.tab === 'num' ? viewNum() : UI.tab === 'check' ? viewCheck() : viewFam();
+  $('#modal').innerHTML = modalHtml();
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === UI.tab));
+}
+const blankForm = () => ({ id: null, name: '', cal: 'solar', leap: false, y: '', m: '', d: '', timeKnown: true, hh: '', mm: '', adj30: false, err: '' });
+
+function readForm(fm) {
+  const g = (k) => fm.elements[k];
+  const f = UI.form;
+  Object.assign(f, {
+    name: g('name').value.trim(), cal: fm.querySelector('[name=cal]:checked').value, leap: g('leap').checked,
+    y: g('y').value.trim(), m: g('m').value.trim(), d: g('d').value.trim(),
+    timeKnown: !g('unknown').checked, hh: g('hh').value.trim(), mm: g('mm').value.trim(), adj30: g('adj30').checked,
+  });
+  return f;
+}
+function submitProfile(fm) {
+  const f = readForm(fm);
+  const int = (s) => (/^\d+$/.test(s) ? Number(s) : NaN);
+  const y = int(f.y), m = int(f.m), d = int(f.d);
+  let err = '';
+  if (!f.name) err = '이름을 입력해 주세요.';
+  else if (!(y >= C.RANGE.min && y <= C.RANGE.max)) err = `태어난 해는 ${C.RANGE.min}~${C.RANGE.max}년 사이로 입력해 주세요.`;
+  else if (!(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) err = '월과 일을 확인해 주세요.';
+  let hh = 0, mm = 0;
+  if (!err && f.timeKnown) {
+    hh = int(f.hh); mm = f.mm === '' ? 0 : int(f.mm);
+    if (!(hh >= 0 && hh <= 23) || !(mm >= 0 && mm <= 59)) err = '태어난 시간을 0~23시, 0~59분으로 입력하거나 "모름"을 선택해 주세요.';
+  }
+  const p = { id: f.id || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: f.name, cal: f.cal, leap: f.cal === 'lunar' && f.leap, y, m, d, timeKnown: f.timeKnown, hh, mm, adj30: f.adj30 };
+  const prev = S.profiles.find((x) => x.id === p.id);
+  p.since = (prev && prev.since) || todayKey();
+  if (!err && !C.solarBirth(p)) err = f.cal === 'lunar' ? (p.leap ? '그 해에는 해당 윤달이 없거나 날짜가 맞지 않습니다.' : '음력 날짜가 맞지 않습니다.') : '없는 날짜입니다.';
+  if (!err && !C.profilePillars(p)) err = '사주를 계산할 수 없는 날짜입니다.';
+  if (err) { f.err = err; const e = $('#ferr'); if (e) e.textContent = err; return; }
+  const i = S.profiles.findIndex((x) => x.id === p.id);
+  if (i >= 0) {
+    S.profiles[i] = p;
+    S.history = S.history.filter((h) => !(h.pid === p.id && !C.targetRounds(h.type, h.key).some(drawn)));
+    save('history');
+  } else S.profiles.push(p);
+  S.activeId = p.id;
+  UI.form = null; UI.tab = 'num';
+  save('profiles'); render(); window.scrollTo(0, 0);
+}
+function submitDraw(fm) {
+  const v = (k) => fm.elements[k].value.trim();
+  const m = UI.modal;
+  m.r = v('r'); m.n = [0, 1, 2, 3, 4, 5].map((i) => v('n' + i)); m.b = v('b');
+  const r = /^\d+$/.test(m.r) ? Number(m.r) : NaN;
+  const n = m.n.map((x) => (/^\d+$/.test(x) ? Number(x) : NaN)), b = /^\d+$/.test(m.b) ? Number(m.b) : NaN;
+  let err = '';
+  if (!(r >= 1 && r <= 5000)) err = '회차를 확인해 주세요.';
+  else if (!drawn(r)) err = '아직 추첨 전인 회차입니다.';
+  else if (!validDraw(n, b)) err = '1~45 사이의 서로 다른 번호 6개와 보너스 번호를 입력해 주세요.';
+  if (err) { m.err = err; $('#merr').textContent = err; return; }
+  S.draws[r] = { n: n.sort((a, c) => a - c), b };
+  UI.modal = null;
+  save('draws'); render();
+}
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-act]');
+  if (!t) return;
+  const a = t.dataset.act, id = t.dataset.id;
+  if (a === 'tab') { UI.tab = t.dataset.v; UI.form = null; UI.delAsk = null; render(); window.scrollTo(0, 0); }
+  else if (a === 'period') { UI.period = t.dataset.v; render(); }
+  else if (a === 'use') { S.activeId = id; save('profiles'); if (UI.tab === 'fam') UI.tab = 'num'; render(); }
+  else if (a === 'new') { UI.tab = 'fam'; UI.form = blankForm(); render(); window.scrollTo(0, 0); }
+  else if (a === 'edit') {
+    const p = S.profiles.find((x) => x.id === id);
+    UI.tab = 'fam';
+    UI.form = { ...blankForm(), ...p, y: String(p.y), m: String(p.m), d: String(p.d), hh: p.timeKnown ? String(p.hh) : '', mm: p.timeKnown ? String(p.mm) : '' };
+    render(); window.scrollTo(0, 0);
+  }
+  else if (a === 'cancel') { UI.form = null; render(); }
+  else if (a === 'del') { UI.delAsk = id; render(); }
+  else if (a === 'delno') { UI.delAsk = null; render(); }
+  else if (a === 'delyes') {
+    S.profiles = S.profiles.filter((x) => x.id !== id);
+    S.history = S.history.filter((h) => h.pid !== id);
+    S.tickets.filter((x) => x.pid === id).forEach((x) => S.tdel.push(x.id));
+    S.tickets = S.tickets.filter((x) => x.pid !== id);
+    S.deleted.push(id);
+    if (S.activeId === id) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
+    UI.delAsk = null;
+    save('profiles'); save('history'); save('tickets'); render();
+  }
+  else if (a === 'tnew') openTicket(null);
+  else if (a === 'tparse' || a === 'tfill') {
+    const m = readTicketForm(t.closest('form'));
+    m.err = ''; m.msg = '';
+    if (a === 'tparse') {
+      const parsed = C.parseQr(m.qr);
+      if (parsed) applyParsed(m, parsed); else m.err = 'QR 주소를 읽지 못했습니다. 주소 전체를 붙여넣었는지 확인하거나 번호를 직접 입력해 주세요.';
+    } else {
+      const r = Number(m.r), p = active();
+      const h = S.history.find((x) => x.pid === p.id && x.type === 'week' && C.roundOfSaturday(C.fromKey(x.key)) === r);
+      if (!h) m.err = '이 회차의 행운번호가 없습니다.';
+      else { m.rows = blankRows(); h.lines.slice(h.skip || 0).forEach((l, i) => { m.rows[i] = l.map(String); }); m.kinds = []; m.key = ''; m.orig = null; m.msg = `제${r}회 행운번호 ${h.lines.length - (h.skip || 0)}줄을 채웠습니다. 사지 않은 줄은 지워 주세요.`; m.ok = true; }
+    }
+    render();
+  }
+  else if (a === 'tmode') { S.tmode = t.dataset.v === 'shared' ? 'shared' : 'profile'; save('tickets'); render(); }
+  else if (a === 'tdel') { UI.delAsk = id; render(); }
+  else if (a === 'tdelyes') { S.tickets = S.tickets.filter((x) => x.id !== id); S.tdel.push(id); UI.delAsk = null; save('tickets'); render(); }
+  else if (a === 'manual') openManual(t.dataset.r ? Number(t.dataset.r) : '', '');
+  else if (a === 'mclose') { stopScan(); UI.modal = null; render(); }
+  else if (a === 'scan') startScan();
+  else if (a === 'fetch') {
+    const r = Number(t.dataset.r);
+    UI.busyRound = r; render();
+    try {
+      const got = await autoFetch(r);
+      for (const k of Object.keys(got)) if (!S.draws[k]) S.draws[k] = got[k];
+      UI.busyRound = null; save('draws'); render();
+    } catch (e) {
+      UI.busyRound = null;
+      openManual(r, '자동 조회가 되지 않았습니다. 당첨번호를 직접 입력해 주세요.');
+    }
+  }
+});
+document.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  if (ev.target.id === 'pform') submitProfile(ev.target);
+  else if (ev.target.id === 'mform') submitDraw(ev.target);
+  else if (ev.target.id === 'tform') submitTicket(ev.target);
+});
+document.addEventListener('change', async (ev) => {
+  if (ev.target.id === 'qrfile') {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    let text = null;
+    try { text = await decodeQrFile(file); } catch (e) { text = null; }
+    const parsed = text ? C.parseQr(text) : null;
+    if (parsed) openTicket(parsed);
+    else openTicket(null, text ? '사진의 QR이 로또 용지 형식이 아닙니다. QR 주소를 붙여넣거나 번호를 직접 입력해 주세요.' : '사진에서 QR을 읽지 못했습니다. QR이 크고 선명하게 나오도록 다시 찍거나, QR 주소를 붙여넣거나 번호를 직접 입력해 주세요.');
+    return;
+  }
+  const fm = ev.target.closest('#pform');
+  if (!fm) return;
+  if (ev.target.name === 'cal') fm.querySelector('#leapwrap').classList.toggle('off', ev.target.value !== 'lunar');
+  if (ev.target.name === 'unknown') { fm.elements.hh.disabled = fm.elements.mm.disabled = ev.target.checked; }
+});
+// 남은 시간 표시 갱신
+setInterval(() => {
+  document.querySelectorAll('[data-cd]').forEach((el) => { el.textContent = cdText(Number(el.dataset.cd), el.dataset.done); });
+}, 20000);
+// 날짜가 바뀐 뒤 다시 열면 새 번호로
+let lastDay = C.keyOf(C.ymd(new Date()));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && scan) { stopScan(); UI.modal = null; render(); }
+  const k = C.keyOf(C.ymd(new Date()));
+  if (!document.hidden && k !== lastDay) { lastDay = k; if (!UI.form && !UI.modal) render(); }
+});
+
+loadLocal();
+if (!S.profiles.some((p) => p.id === S.activeId)) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
+render();
+restoreNative();
+initCloud();

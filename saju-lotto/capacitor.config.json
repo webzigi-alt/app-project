@@ -1,0 +1,8 @@
+{
+  "appId": "com.webzigi.lottomyeongri",
+  "appName": "로또 명리학",
+  "webDir": "www",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
