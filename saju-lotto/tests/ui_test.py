@@ -35,6 +35,8 @@ with sync_playwright() as pw:
     assert len(dl)==1 and pg.inner_text('.bydow .lno')=='월' and pg.inner_text('.dcap').startswith('월요일 12/14'), dl
     assert pg.locator('.point .tile').count()==4
     pg.screenshot(path=SHOTS+'/a1-day.png',full_page=True)
+    assert pg.inner_text('.disclaimer')=='면책 조항 본 앱이 제공하는 번호는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.', pg.inner_text('.disclaimer')
+    assert '재미로 보는 번호' not in pg.inner_text('body') and '추첨)과 비교' in pg.inner_text('#view') and '오늘의 행운번호' in pg.inner_text('#view')
     # 더보기: 총점 + 재물운·애정운·소망운 (오늘·이번 주·이번 달)
     assert pg.locator('.more').count()==0 and pg.inner_text('[data-act=more]')=='더보기'
     base=pg.inner_text('.card:has([data-act=more]) .card-h')

@@ -209,7 +209,7 @@ function pointCard(f) {
       <div class="tile"><span>시간대</span><b>${pt.time}</b><small>${pt.si}</small></div>
       <div class="tile"><span>끝자리 숫자</span><b>${pt.digit}</b></div>
     </div>
-    <p class="muted tnote">오늘 강한 오행의 전통 대응(색·방위·시간)을 따른 재미 요소입니다.</p></section>`;
+    <p class="muted tnote">오늘 강한 오행의 전통 대응(색·방위·시간)을 따른 참고·오락용 정보입니다.</p></section>`;
 }
 const cdText = (ts, done) => {
   const m = Math.ceil((ts - Date.now()) / 60000);
@@ -240,7 +240,7 @@ function sundayCards(p, today) {
   else {
     const rs = h.lines.slice(sk).map((l) => C.rankOf(l, d));
     const wins = rs.filter((x) => x.rank), best = Math.max(...rs.map((x) => x.hit));
-    body = `<p class="ftext">${wins.length ? `<b>${Math.min(...wins.map((x) => x.rank))}등 당첨</b>이 있습니다. (당첨 ${wins.length}줄)` : `당첨된 줄은 없습니다. 가장 많이 맞은 줄은 ${best}개입니다.`}</p>
+    body = `<p class="ftext">${wins.length ? `<b>${Math.min(...wins.map((x) => x.rank))}등 당첨</b>이 있습니다. (당첨 ${wins.length}줄)` : `당첨된 줄은 없습니다. 가장 많이 맞은 줄은 ${best}개가 일치했습니다.`}</p>
       <div class="win-nums wl2">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}</div>
       <div class="lines compact">${h.lines.map((l, i) => (i < sk ? '' : lineResult(l, d, h.dow ? DOW[i] : ''))).join('')}</div>`;
   }
@@ -306,7 +306,7 @@ function moreHtml(d, info) {
       <div class="vbars">${bar('재물운', d.wealth)}${bar('애정운', d.love)}${bar('소망운', d.wish)}</div>
     </div>
     ${sec('총운', d.general)}${sec('재물운', d.wealthLines)}${sec('애정운', d.loveLines)}${sec('소망운', d.wishLines)}
-    <p class="muted tnote">점수와 풀이는 사주와 ${info.type === 'month' ? '월건' : '일진'}의 오행·십성·합충 관계로 계산한 재미용 지표입니다.</p>
+    <p class="muted tnote">점수와 풀이는 사주와 ${info.type === 'month' ? '월건' : '일진'}의 오행·십성·합충 관계로 계산한 참고·오락용 지표입니다.</p>
   </div>`;
 }
 function periodCards(p, today, r) {
@@ -321,9 +321,9 @@ function periodCards(p, today, r) {
     <div class="btns morebtn"><button class="btn small" data-act="more" aria-expanded="${UI.more}">${UI.more ? '접기' : '더보기'}</button></div>
     ${UI.more ? moreHtml(C.detail(r.P, info, `${C.profileSeed(p.name, r.P)}|more|${info.type}|${info.key}`), info) : ''}
   </section>
-  ${info.type === 'month' ? monthCard(p, today) : weekend ? `<section class="card weekend"><div class="card-h"><h2>오늘의 행운 번호</h2></div>
+  ${info.type === 'month' ? monthCard(p, today) : weekend ? `<section class="card weekend"><div class="card-h"><h2>오늘의 행운번호</h2></div>
     <p class="ftext">토요일과 일요일에는 번호를 뽑지 않습니다. 월~금 요일별 번호는 <button class="link big" data-act="period" data-v="week">이번 주</button> 탭에서 볼 수 있습니다.</p></section>${today.getDay() === 6 ? drawDayCard(p, today) : sundayCards(p, today)}` : `<section class="card">
-    <div class="card-h"><h2>${isDay ? '오늘의 행운 번호' : '이번 주 행운 번호'}</h2><span class="muted">${roundLabel(rounds[0])}와 비교</span></div>
+    <div class="card-h"><h2>${isDay ? '오늘의 행운번호' : '이번 주 행운번호'}</h2><span class="muted">${roundLabel(rounds[0])}과 비교</span></div>
     ${skip >= 5 ? '<p class="ftext">이번 주에 표시할 번호가 없습니다. 월요일이 되면 새 주 번호가 나옵니다.</p>' : `<div class="lines bydow">${lines.map((l, i) => (i < skip ? '' : `<div class="dcap"><b>${days[i].dow}요일</b> ${days[i].md} · <span class="hj">${C.gz(days[i].p)}</span> ${C.gzKo(days[i].p)} · <span class="e${days[i].dom}t">${C.EL_KO[days[i].dom]} 강함</span> · ${days[i].rel}</div><div class="line"><span class="lno">${days[i].dow}</span>${l.map((n) => ball(n)).join('')}${bt.has(l.join(',')) ? '<span class="bought">구입</span>' : ''}</div>`)).join('')}</div>
     <p class="muted dnote">${isDay ? '오늘 일진의 오행을 반영한 1줄입니다. 이번 주 탭의 같은 요일 줄과 같은 번호입니다.' : '월~금 요일마다 그날 일진의 오행을 반영해 1줄씩 뽑았습니다.'} 끝자리 3·8은 목, 2·7은 화, 5·0은 토, 4·9는 금, 1·6은 수로 봅니다.</p>`}
   </section>${isDay ? pointCard(f) : ''}`}
@@ -344,7 +344,7 @@ function viewNum() {
   return `${pillarCard(r.P, p)}
   <div class="seg four" role="tablist">${['day', 'week', 'month', 'mine'].map((t) => `<button role="tab" aria-selected="${UI.period === t}" class="${UI.period === t ? 'on' : ''}" data-act="period" data-v="${t}">${TYPE_KO[t]}</button>`).join('')}</div>
   ${mine ? mineCards(p) : periodCards(p, today, r)}
-  <p class="disclaimer">재미로 보는 번호입니다. 어떤 번호 조합이든 당첨 확률은 같습니다. 같은 기간에는 다시 열어도 같은 번호가 나옵니다.</p>`;
+  <p class="disclaimer"><b>면책 조항</b> 본 앱이 제공하는 번호는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.</p>`;
 }
 
 /* ================= 내 로또 (구입한 로또) ================= */
@@ -389,7 +389,7 @@ function mineCards(p) {
   const list = rounds.map((r) => `<div class="mgroup"><div class="rhead"><span>${roundLabel(r)}</span>${drawStatus(r)}</div>${ts.filter((t) => t.round === r).sort((a, b) => b.ts - a.ts).map((t) => ticketBlock(p, t, S.draws[r], true)).join('')}</div>`).join('');
   return `<section class="card mine"><div class="card-h"><h2>내 로또 등록</h2><span class="muted">구입한 로또</span></div>
     <div class="addbtns">${CAN_SCAN ? '<button class="btn primary wide" data-act="scan">QR 스캔 (카메라)</button>' : ''}<label class="btn ${CAN_SCAN ? '' : 'primary'} filebtn">QR 사진으로 등록<input type="file" id="qrfile" accept="image/*"></label><button class="btn" data-act="tnew">QR 주소·번호 입력</button></div>
-    <p class="muted tnote">${CAN_SCAN ? '카메라로 용지의 QR을 비추면 회차와 번호를 읽습니다. 잘 안 되면 QR을 찍은 사진을 올리거나,' : '용지의 QR을 찍은 사진을 올리면 회차와 번호를 읽습니다. 사진이 안 읽히면'} QR 주소를 붙여넣거나 번호를 직접 입력할 수 있습니다.</p>
+    <p class="muted tnote">${CAN_SCAN ? '카메라로 용지의 QR을 비추면 회차와 번호를 읽습니다. 잘 안 되면 QR을 찍은 사진을 올리거나,' : '용지의 QR을 찍은 사진을 올리면 회차와 번호를 읽습니다. 사진이 안 읽히면'} QR 주소를 붙여 넣거나 번호를 직접 입력할 수 있습니다.</p>
     <div class="fld modefld"><span>저장·보기 범위</span><div class="seg two"><button class="${S.tmode === 'profile' ? 'on' : ''}" data-act="tmode" data-v="profile">프로필별로 따로</button><button class="${S.tmode === 'shared' ? 'on' : ''}" data-act="tmode" data-v="shared">모두 함께</button></div></div>
   </section>
   <section class="card minelist"><div class="card-h"><h2>${S.tmode === 'shared' ? '구입한 로또 (전체)' : esc(p.name) + '님이 구입한 로또'}</h2><span class="muted">${games ? games + '줄' : ''}</span></div>
@@ -596,7 +596,7 @@ function modalHtml() {
     <label class="fld"><span>회차</span><input name="r" inputmode="numeric" value="${m.r}" placeholder="예: 1255"></label>
     <div class="fld"><span>당첨번호 6개</span><div class="row6">${[0, 1, 2, 3, 4, 5].map((i) => `<input name="n${i}" inputmode="numeric" maxlength="2" value="${m.n[i]}" aria-label="당첨번호 ${i + 1}">`).join('')}</div></div>
     <label class="fld"><span>보너스 번호</span><input name="b" inputmode="numeric" maxlength="2" value="${m.b}" class="short"></label>
-    <p class="muted">당첨번호는 <a href="https://www.dhlottery.co.kr/lt645/result${m.r ? '?ltEpsd=' + encodeURIComponent(m.r) : ''}" target="_blank" rel="noopener">동행복권 추첨결과</a>에서 확인할 수 있습니다.</p>
+    <p class="muted">당첨번호는 <a href="https://www.dhlottery.co.kr/lt645/result${m.r ? '?ltEpsd=' + encodeURIComponent(m.r) : ''}" target="_blank" rel="noopener">동행복권 추첨 결과</a>에서 확인할 수 있습니다.</p>
     <p class="err" id="merr" role="alert">${esc(m.err || '')}</p>
     <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button><button type="submit" class="btn primary">저장</button></div>
   </form></div>`;
@@ -665,7 +665,7 @@ function submitProfile(fm) {
   const p = { id: f.id || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: f.name, cal: f.cal, leap: f.cal === 'lunar' && f.leap, y, m, d, timeKnown: f.timeKnown, hh, mm, adj30: f.adj30 };
   const prev = S.profiles.find((x) => x.id === p.id);
   p.since = (prev && prev.since) || todayKey();
-  if (!err && !C.solarBirth(p)) err = f.cal === 'lunar' ? (p.leap ? '그 해에는 해당 윤달이 없거나 날짜가 맞지 않습니다.' : '음력 날짜가 맞지 않습니다.') : '없는 날짜입니다.';
+  if (!err && !C.solarBirth(p)) err = f.cal === 'lunar' ? (p.leap ? '그해에는 해당 윤달이 없거나 날짜가 맞지 않습니다.' : '음력 날짜가 맞지 않습니다.') : '없는 날짜입니다.';
   if (!err && !C.profilePillars(p)) err = '사주를 계산할 수 없는 날짜입니다.';
   if (err) { f.err = err; const e = $('#ferr'); if (e) e.textContent = err; return; }
   const i = S.profiles.findIndex((x) => x.id === p.id);
@@ -728,7 +728,7 @@ document.addEventListener('click', async (ev) => {
     m.err = ''; m.msg = '';
     if (a === 'tparse') {
       const parsed = C.parseQr(m.qr);
-      if (parsed) applyParsed(m, parsed); else m.err = 'QR 주소를 읽지 못했습니다. 주소 전체를 붙여넣었는지 확인하거나 번호를 직접 입력해 주세요.';
+      if (parsed) applyParsed(m, parsed); else m.err = 'QR 주소를 읽지 못했습니다. 주소 전체를 붙여 넣었는지 확인하거나 번호를 직접 입력해 주세요.';
     } else {
       const r = Number(m.r), p = active();
       const h = S.history.find((x) => x.pid === p.id && x.type === 'week' && C.roundOfSaturday(C.fromKey(x.key)) === r);
@@ -770,7 +770,7 @@ document.addEventListener('change', async (ev) => {
     try { text = await decodeQrFile(file); } catch (e) { text = null; }
     const parsed = text ? C.parseQr(text) : null;
     if (parsed) openTicket(parsed);
-    else openTicket(null, text ? '사진의 QR이 로또 용지 형식이 아닙니다. QR 주소를 붙여넣거나 번호를 직접 입력해 주세요.' : '사진에서 QR을 읽지 못했습니다. QR이 크고 선명하게 나오도록 다시 찍거나, QR 주소를 붙여넣거나 번호를 직접 입력해 주세요.');
+    else openTicket(null, text ? '사진의 QR이 로또 용지 형식이 아닙니다. QR 주소를 붙여 넣거나 번호를 직접 입력해 주세요.' : '사진에서 QR을 읽지 못했습니다. QR이 크고 선명하게 나오도록 다시 찍거나, QR 주소를 붙여 넣거나 번호를 직접 입력해 주세요.');
     return;
   }
   const fm = ev.target.closest('#pform');
