@@ -81,8 +81,6 @@ h3{font-size:14px;margin:16px 0 10px}
 input.short2{max-width:120px}
 .statrow+.statrow{margin-top:12px}.sname{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
 .sub{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.sub h3{margin:0 0 10px;display:flex;align-items:center;gap:0}.sub h3 .muted{margin-left:8px;font-weight:400}.hist>.rhead{margin-bottom:0}
-:root{--sat:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));--sab:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
-header{padding-top:calc(18px + var(--sat))}.wrap{padding-bottom:calc(96px + var(--sab))}nav{padding-bottom:var(--sab)}.sheet{padding-bottom:calc(24px + var(--sab))}
 .addbtns .wide{grid-column:1/-1}
 .vwrap{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:3/4;max-height:60vh;margin:0 auto 12px}.vwrap video{width:100%;height:100%;object-fit:cover;display:block}
 .frame{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}
@@ -114,6 +112,10 @@ nav button{border:0;background:none;padding:12px 0 14px;min-height:56px;color:va
 nav button.on{color:var(--acc);border-top-color:var(--acc)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 .sheet{background:var(--card);width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 16px 24px;max-height:92vh;overflow:auto}.sheet h2{margin-bottom:14px}.sheet .note{margin:0 0 14px}.sheet .muted{margin-bottom:6px}
+/* 시스템 바(상태바·내비게이션 바) 여백: 다른 규칙에 덮이지 않도록 맨 끝에 둔다 */
+:root{--sat:max(env(safe-area-inset-top,0px),var(--safe-area-inset-top,0px));--sab:max(env(safe-area-inset-bottom,0px),var(--safe-area-inset-bottom,0px))}
+body::before{content:'';position:fixed;left:0;right:0;top:0;height:var(--sat);background:var(--bg);z-index:4}
+header{padding-top:calc(18px + var(--sat))}.wrap{padding-bottom:calc(96px + var(--sab))}nav{padding-bottom:var(--sab)}.sheet{padding-bottom:calc(24px + var(--sab))}
 </style>
 </head>
 <body>

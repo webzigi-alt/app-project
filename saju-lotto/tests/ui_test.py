@@ -264,6 +264,14 @@ with sync_playwright() as pw:
     pn.wait_for_selector('#tform',timeout=15000)
     assert pn.input_value('#tform [name=r]')=='1243' and '3줄을 읽었습니다' in pn.inner_text('.modal') and pn.locator('#qrvideo').count()==0
     pn.click('#tform button[type=submit]'); assert pn.locator('.minelist .line').count()==3
+    # 시스템 바 여백: 앱이 주입하는 --safe-area-inset-* 값만큼 위아래를 비우는지 (상태바 32px, 내비게이션 바 48px 가정)
+    pn.evaluate("document.documentElement.style.setProperty('--safe-area-inset-top','32px');document.documentElement.style.setProperty('--safe-area-inset-bottom','48px')")
+    box=lambda sel:pn.evaluate("s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.top,r.bottom]}",sel); H=pn.evaluate('innerHeight')
+    assert box('nav button')[1]<=H-48+0.5, box('nav button')
+    pn.evaluate('scrollTo(0,0)'); assert box('h1')[0]>=32, box('h1')
+    pn.evaluate('scrollTo(0,400)'); assert pn.evaluate("getComputedStyle(document.body,'::before').height")=='32px'
+    pn.click('[data-act=scan]'); pn.wait_for_selector('#qrvideo'); assert box('.scan .btn')[1]<=H-48+0.5, box('.scan .btn'); pn.screenshot(path=SHOTS+'/f2-scan-insets.png'); pn.click('.scan >> text=닫기')
+    pn.click('text=QR 주소·번호 입력'); assert box('#tform button[type=submit]')[1]<=H-48+0.5; pn.click('text=닫기')
     # 스캔 창을 닫으면 카메라가 꺼지는지
     pn.click('[data-act=scan]'); pn.wait_for_selector('#qrvideo'); pn.click('.scan >> text=닫기'); assert pn.locator('.modal').count()==0
     prefs=pn.evaluate('window.__prefs'); pj=json.loads(prefs); assert pj['profiles'][0]['name']=='나' and len(pj['tickets'])==1 and 'Preferences.set' in pn.evaluate('window.__nat')
