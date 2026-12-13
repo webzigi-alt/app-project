@@ -291,6 +291,7 @@ function pillarCard(P, p) {
     <div class="card-h"><h2>${esc(p.name)}님의 사주</h2><span class="muted">${esc(birthText(p))}</span></div>
     <div class="pillars">${cols.map(([n, x]) => `<div class="pcol"><span class="plabel">${n}주${n === '일' ? ' · 나' : ''}</span>${cell(x, true)}${cell(x, false)}</div>`).join('')}</div>
     <div class="elbar">${nat.map((v, e) => `<div class="elrow"><span class="eln e${e}t">${C.EL_KO[e]}${C.EL[e]}</span><span class="track"><i class="e${e}" style="width:${(v / tot) * 100}%"></i></span><span class="elv">${v}</span></div>`).join('')}</div>
+    <p class="muted stline">일간의 힘: <b>${C.STRENGTH_KO[C.strength(P).kind]}</b></p>
     ${term ? `<p class="note warn">태어난 날이 절기가 바뀌는 날입니다(${term} 절입). 태어난 시간에 따라 월주가 달라질 수 있어, 시간을 입력하면 더 정확합니다.</p>` : ''}
   </section>`;
 }

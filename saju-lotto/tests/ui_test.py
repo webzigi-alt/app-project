@@ -46,6 +46,7 @@ with sync_playwright() as pw:
     fw=pg.evaluate("[getComputedStyle(document.querySelector('.gz b')).fontWeight,getComputedStyle(document.querySelector('.gz b')).fontFamily,getComputedStyle(document.body).fontFamily]")
     assert fw[0]=='700' and fw[1]==fw[2], fw   # 사주 글자: 본문과 같은 고딕 계열의 굵은 글씨
     pg.locator('.card >> nth=0').screenshot(path=SHOTS+'/a1-pillars.png')
+    assert pg.inner_text('.stline') in ['일간의 힘: 강한 편 (신강)','일간의 힘: 약한 편 (신약)','일간의 힘: 고른 편 (중화)'], pg.inner_text('.stline')
     dl=balls(pg,'.bydow .line')
     assert len(dl)==1 and pg.inner_text('.bydow .lno')=='월' and pg.inner_text('.dcap').startswith('월요일 12/14'), dl
     assert pg.locator('.point .tile').count()==4
@@ -60,7 +61,7 @@ with sync_playwright() as pw:
         assert [e.inner_text() for e in pp.query_selector_all('.more h3')]==['총운','재물운','애정운','소망운']
         nums=[int(e.inner_text()) for e in pp.query_selector_all('.vb em')]; tot=int(pp.inner_text('.gauge b'))
         assert len(nums)==3 and all(30<=x<=98 for x in nums+[tot]) and [e.inner_text() for e in pp.query_selector_all('.vb small')]==['재물운','애정운','소망운'], nums
-        assert label+' 총점' in pp.inner_text('.gauge') and pp.locator('.more .ftext').count()>=8
+        assert label+' 총점' in pp.inner_text('.gauge') and pp.locator('.more .ftext').count()>=9 and '일간의 힘이' in pp.inner_text('.more')
         hs=[float(e.get_attribute('style').split(':')[1].rstrip('%')) for e in pp.query_selector_all('.vt i')]; assert hs==[float(x) for x in nums]
         assert '{' not in pp.inner_text('.more') and 'undefined' not in pp.inner_text('.more')
         return (tot,nums,pp.inner_text('.more'))

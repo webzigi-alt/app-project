@@ -163,23 +163,24 @@ export function periodInfo(type, today) {
   if (type === 'day') {
     const dp = dayPillar(t.y, t.m, t.d);
     add(dp, 1);
-    return { type, key: keyOf(t), label: `${t.m}월 ${t.d}일`, parts: [{ name: '일진', p: dp }], vec: v };
+    return { type, key: keyOf(t), label: `${t.m}월 ${t.d}일`, parts: [{ name: '일진', p: dp }], vec: v, gz: [{ p: dp, w: 1 }] };
   }
   if (type === 'week') {
     // 한 주는 월~일, 추첨은 그 주 토요일
     const sat = weekSat(today), mon = addDays(sat, -5);
-    for (let i = 0; i < 7; i++) { const x = ymd(addDays(mon, i)); add(dayPillar(x.y, x.m, x.d), 1); }
+    const gzs = [];
+    for (let i = 0; i < 7; i++) { const x = ymd(addDays(mon, i)), dp2 = dayPillar(x.y, x.m, x.d); add(dp2, 1); gzs.push({ p: dp2, w: 1 }); }
     const a = ymd(mon), b = ymd(sat), e = ymd(addDays(sat, 1));
     return {
       type, key: keyOf(b), label: `${a.m}/${a.d} ~ ${e.m}/${e.d}`,
-      parts: [{ name: '추첨일 일진', p: dayPillar(b.y, b.m, b.d) }], vec: v,
+      parts: [{ name: '추첨일 일진', p: dayPillar(b.y, b.m, b.d) }], vec: v, gz: gzs,
     };
   }
   const ym = yearMonthPillars(t.y, t.m, 15, 12, 0);
   add(ym.month, 1); add(ym.year, 0.5);
   return {
     type, key: `${t.y}-${String(t.m).padStart(2, '0')}`, label: `${t.y}년 ${t.m}월`,
-    parts: [{ name: '월건', p: ym.month }, { name: '세운', p: ym.year }], vec: v,
+    parts: [{ name: '월건', p: ym.month }, { name: '세운', p: ym.year }], vec: v, gz: [{ p: ym.month, w: 1 }, { p: ym.year, w: 0.5 }],
   };
 }
 
@@ -238,61 +239,108 @@ export const stemHap = (a, b) => (a + 5) % 10 === b; // 甲己 乙庚 丙辛 丁
 const HC_KO = { chung: '충', yukhap: '육합', banhap: '반합' };
 const HC_V = { chung: -1, yukhap: 1, banhap: 0.6 };
 const brName = (b, j1, j2) => `${BRANCHES[b]}(${BRANCHES_KO[b]})${j1 ? josa(BRANCHES_KO[b], j1, j2) : ''}`;
+// 사주 네 지지의 자리별 비중 (일지가 가장 크다)
+const POS = [['day', '일지', 1], ['month', '월지', 0.7], ['year', '년지', 0.4], ['hour', '시지', 0.4]];
+// 한 지지(b)와 사주 지지들의 합·충: {v, haps:[...], chungs:[...]}
+function hcWith(P, b) {
+  let v = 0;
+  const haps = [], chungs = [];
+  for (const [key, name, w] of POS) {
+    if (!P[key]) continue;
+    const r = branchRel(P[key].b, b);
+    if (!r) continue;
+    v += w * HC_V[r];
+    (r === 'chung' ? chungs : haps).push({ name, b: P[key].b, r });
+  }
+  return { v: Math.max(-1, Math.min(1, v)), haps, chungs };
+}
 // 기간의 합·충: v는 -1(충)~+1(합)
 export function periodHC(P, info) {
-  const db = P.day.b;
   if (info.type === 'week') {
-    const sat = fromKey(info.key);
     let hap = 0, chung = 0, sum = 0;
-    for (let i = -5; i <= 1; i++) {
-      const x = ymd(addDays(sat, i)), r = branchRel(db, dayPillar(x.y, x.m, x.d).b);
-      if (!r) continue;
-      if (r === 'chung') chung++; else hap++;
-      sum += HC_V[r];
+    for (const { p } of info.gz) {
+      const x = hcWith(P, p.b);
+      sum += x.v;
+      if (x.v > 0.3) hap++; else if (x.v < -0.3) chung++;
     }
     const parts = [];
     if (hap) parts.push(`합이 드는 날이 ${hap}일`);
     if (chung) parts.push(`충이 드는 날이 ${chung}일`);
-    return {
-      v: Math.max(-1, Math.min(1, sum / 3)), kind: hap > chung ? 'banhap' : chung > hap ? 'chung' : null, stemHap: false,
-      summary: parts.length ? `이번 주에는 일지 ${brName(db, '과', '와')} ${parts.join(', ')} 있습니다.` : '',
-    };
+    const v = Math.max(-1, Math.min(1, sum / 3));
+    return { v, kind: v > 0.25 ? 'hap' : v < -0.25 ? 'chung' : null, stemHap: false, summary: parts.length ? `이번 주에는 사주와 ${parts.join(', ')} 있습니다.` : '' };
   }
-  const pp = info.parts[0].p, r = branchRel(db, pp.b);
+  const pp = info.parts[0].p, x = hcWith(P, pp.b);
   const what = info.type === 'day' ? '오늘 일진' : '이번 달 월건';
-  const unit = info.type === 'day' ? '날' : '달';
-  return {
-    v: r ? HC_V[r] : 0, kind: r, stemHap: stemHap(P.day.s, pp.s),
-    summary: r ? `일지 ${brName(db, '과', '와')} ${what}의 ${brName(pp.b, '이', '가')} ${HC_KO[r]}${r === 'chung' ? '이 되는' : '을 이루는'} ${unit}입니다.` : '',
-  };
+  const hapStr = x.haps.map((h) => `${h.name} ${brName(h.b, '과', '와')} ${HC_KO[h.r]}`).join(', ');
+  const chStr = x.chungs.map((h) => `${h.name} ${brName(h.b, '과', '와')}`).join(', ');
+  let summary = '';
+  if (hapStr && chStr) summary = `${what}의 ${brName(pp.b, '이', '가')} ${hapStr}을 이루고, ${chStr} 충이 됩니다.`;
+  else if (hapStr) summary = `${what}의 ${brName(pp.b, '이', '가')} ${hapStr}을 이룹니다.`;
+  else if (chStr) summary = `${what}의 ${brName(pp.b, '이', '가')} ${chStr} 충이 됩니다.`;
+  return { v: x.v, kind: x.v > 0.25 ? 'hap' : x.v < -0.25 ? 'chung' : null, stemHap: stemHap(P.day.s, pp.s), summary };
 }
+
+/* ---------- 십성(음양 구분 10가지)과 일간의 힘 ---------- */
+export const TEN = ['비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인'];
+const BR_MAIN = [9, 5, 0, 1, 4, 2, 3, 5, 6, 7, 4, 8]; // 지지의 본기 천간: 子癸 丑己 寅甲 卯乙 辰戊 巳丙 午丁 未己 申庚 酉辛 戌戊 亥壬
+// 일간(ds)에서 본 천간(s)의 십성 번호
+export function tenIdx(ds, s) {
+  return ((stemEl(s) - stemEl(ds) + 5) % 5) * 2 + (s % 2 === ds % 2 ? 0 : 1);
+}
+// 기간 간지를 십성 비중으로
+function tenShares(P, info) {
+  const v = new Array(10).fill(0);
+  for (const { p, w } of info.gz) { v[tenIdx(P.day.s, p.s)] += w * 1.1; v[tenIdx(P.day.s, BR_MAIN[p.b])] += w; }
+  return norm(v);
+}
+// 일간의 힘: 일간을 돕는 글자(비겁·인성)의 비중. 월지 3, 일지 1.5, 그 밖의 글자 1로 본다.
+export function strength(P) {
+  const ds = P.day.s;
+  let sup = 0, tot = 0;
+  const add = (stem, w) => { const k = (stemEl(stem) - stemEl(ds) + 5) % 5; tot += w; if (k === 0 || k === 4) sup += w; };
+  for (const key of ['year', 'month', 'hour']) if (P[key]) add(P[key].s, 1);
+  add(BR_MAIN[P.month.b], 3); add(BR_MAIN[P.day.b], 1.5); add(BR_MAIN[P.year.b], 1);
+  if (P.hour) add(BR_MAIN[P.hour.b], 1);
+  const r = sup / tot;
+  // 여러 사주로 계산한 비중의 가운데 값이 0.41쯤이라 이를 기준으로 삼는다. 0.30 이하 신약, 0.52 이상 신강 (각 3분의 1쯤)
+  return { r, g: Math.max(-1, Math.min(1, (r - 0.41) / 0.22)), kind: r >= 0.52 ? 'strong' : r <= 0.3 ? 'weak' : 'even' };
+}
+export const STRENGTH_KO = { strong: '강한 편 (신강)', weak: '약한 편 (신약)', even: '고른 편 (중화)' };
 
 /* ---------- 더보기: 총점·재물운·애정운·소망운 ---------- */
 const DURING = { day: '오늘', week: '이번 주', month: '이번 달' };
 const clampScore = (x) => Math.max(30, Math.min(98, Math.round(x)));
 const tier = (x) => (x >= 75 ? 'hi' : x >= 55 ? 'mid' : 'lo');
-// 점수는 기간 오행을 일간 기준 십성 비중으로 바꾼 값, 부족한 오행의 보완 정도, 일지 합·충으로 계산한다.
+// 점수: 기간 간지의 십성 비중(음양 구분), 일간의 힘에 맞는 기운인지, 부족한 오행의 보완, 사주 지지와의 합·충으로 계산한다.
 export function detail(P, info, seed) {
   const dm = stemEl(P.day.s), per = norm(info.vec), nat = natalElements(P);
   const mx = Math.max(...nat), lack = norm(nat.map((x) => mx - x));
-  const sh = [0, 1, 2, 3, 4].map((k) => per[(dm + k) % 5]); // 비겁 식상 재성 관성 인성
   const bal = per.reduce((a, x, e) => a + x * lack[e], 0);
+  const t = tenShares(P, info); // 비견 겁재 식신 상관 편재 정재 편관 정관 편인 정인
+  const sh = [0, 1, 2, 3, 4].map((k) => t[2 * k] + t[2 * k + 1]); // 비겁 식상 재성 관성 인성
+  const st = strength(P);
+  const u = (sh[0] + sh[4]) - (sh[1] + sh[2] + sh[3]); // 기간의 기운이 일간을 돕는 쪽(+)인지 쓰게 하는 쪽(-)인지
+  const fit = -st.g * u; // 약한 일간에는 돕는 기운, 강한 일간에는 쓰게 하는 기운이 맞다
   const hc = periodHC(P, info);
-  const wealth = clampScore(55 + 40 * (sh[2] + 0.5 * sh[1] - 0.4 * sh[0]) + 12 * bal + 8 * hc.v);
-  const love = clampScore(55 + 22 * (sh[2] + sh[3]) + 6 * sh[1] - 8 * sh[0] + 6 * bal + 16 * hc.v + (hc.stemHap ? 8 : 0));
-  const wish = clampScore(55 + 34 * (sh[4] + 0.4 * sh[3] + 0.3 * sh[1]) - 6 * sh[0] + 16 * bal + 6 * hc.v);
+  const wealth = clampScore(55 + 38 * (t[5] + 0.9 * t[4] + 0.55 * t[2] + 0.4 * t[3] - 0.55 * t[1] - 0.3 * t[0])
+    + 10 * fit + 8 * st.g * sh[2] + 8 * bal + 8 * hc.v);
+  const love = clampScore(55 + 22 * (t[5] + 0.85 * t[4] + t[7] + 0.7 * t[6]) + 8 * t[2] - 4 * t[3] - 10 * t[1] - 5 * t[0] + 4 * t[9]
+    + 9 * fit + 5 * bal + 15 * hc.v + (hc.stemHap ? 8 : 0));
+  const wish = clampScore(55 + 32 * (t[9] + 0.7 * t[8] + 0.5 * t[7] + 0.3 * t[6] + 0.4 * t[2] + 0.2 * t[3]) - 6 * t[1]
+    + 12 * fit + 10 * bal + 6 * hc.v);
   const total = clampScore(0.4 * wealth + 0.3 * love + 0.3 * wish);
-  let rel = 0;
-  sh.forEach((x, k) => { if (x > sh[rel] + 1e-9) rel = k; });
-  const fill = (t) => t.replace(/\{때\}/g, WHEN[info.type]).replace(/\{동안\}/g, DURING[info.type]);
+  let ten = 0;
+  t.forEach((x, k) => { if (x > t[ten] + 1e-9) ten = k; });
+  const fill = (x) => x.replace(/\{때\}/g, WHEN[info.type]).replace(/\{동안\}/g, DURING[info.type]);
   const pick = (bank, score, key) => { const a = bank[tier(score)]; return fill(a[hash(`${seed}|${key}`) % a.length]); };
-  const general = [pick(T.GENERAL, total, 'g'), T.GENERAL_REL[rel]];
+  const stKey = st.kind === 'even' ? 'even' : `${st.kind}_${u > 0 ? 'help' : 'use'}`;
+  const general = [pick(T.GENERAL, total, 'g'), T.GENERAL_TG[ten], fill(T.STRENGTH_TEXT[stKey])];
   if (hc.kind) general.push(T.HC_TEXT[hc.kind]);
-  const loveLines = [pick(T.LOVE, love, 'l'), T.LOVE_REL[rel]];
+  const loveLines = [pick(T.LOVE, love, 'l'), T.LOVE_TG[ten]];
   if (hc.stemHap) loveLines.push('일간과 천간합이 들어 마음이 통하는 인연의 기운이 있습니다.');
   return {
-    total, wealth, love, wish, rel: REL[rel], hc,
-    general, wealthLines: [pick(T.WEALTH, wealth, 'w'), T.WEALTH_REL[rel]], loveLines, wishLines: [pick(T.WISH, wish, 's'), T.WISH_REL[rel]],
+    total, wealth, love, wish, ten: TEN[ten], strength: st.kind, hc,
+    general, wealthLines: [pick(T.WEALTH, wealth, 'w'), T.WEALTH_TG[ten]], loveLines, wishLines: [pick(T.WISH, wish, 's'), T.WISH_TG[ten]],
   };
 }
 

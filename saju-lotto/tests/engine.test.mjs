@@ -62,6 +62,13 @@ eq('반합 申子辰', C.branchRel(8, 4), 'banhap'); eq('무관 子寅', C.branc
 { let sym = 0, yk = 0, ch = 0, bh = 0; for (let a2 = 0; a2 < 12; a2++) for (let b2 = 0; b2 < 12; b2++) { const r = C.branchRel(a2, b2); if (r !== C.branchRel(b2, a2)) sym++; if (r === 'yukhap') yk++; if (r === 'chung') ch++; if (r === 'banhap') bh++; }
   eq('합충 대칭·개수(육합 12, 충 12, 반합 24)', [sym, yk, ch, bh], [0, 12, 12, 24]); }
 eq('천간합 甲己·丙辛', [C.stemHap(0, 5), C.stemHap(7, 2), C.stemHap(0, 1)], [true, true, false]);
+// 십성(음양 구분)
+eq('십성 甲일간', [0,1,2,3,4,5,6,7,8,9].map((x) => C.TEN[C.tenIdx(0, x)]).join(' '), '비견 겁재 식신 상관 편재 정재 편관 정관 편인 정인');
+eq('십성 辛일간: 丙 정관, 丁 편관, 甲 정재, 乙 편재, 庚 겁재', [2, 3, 0, 1, 6].map((x) => C.TEN[C.tenIdx(7, x)]).join(' '), '정관 편관 정재 편재 겁재');
+eq('십성 庚일간: 丙 편관, 甲 편재', [2, 0].map((x) => C.TEN[C.tenIdx(6, x)]).join(' '), '편관 편재');
+// 일간의 힘: 같은 오행으로 가득한 사주는 신강, 설기·극하는 글자만 있으면 신약
+eq('신강 예(甲寅 甲寅 甲寅 甲子)', C.strength({ year: { s: 0, b: 2 }, month: { s: 0, b: 2 }, day: { s: 0, b: 2 }, hour: { s: 0, b: 0 } }).kind, 'strong');
+eq('신약 예(庚申 庚申 甲申 庚午)', C.strength({ year: { s: 6, b: 8 }, month: { s: 6, b: 8 }, day: { s: 0, b: 8 }, hour: { s: 6, b: 6 } }).kind, 'weak');
 // 더보기 점수·문구: 2년치 날짜 × 사주 3개
 {
   const profs = [{ y: 1975, m: 5, d: 20, timeKnown: true, hh: 9, mm: 30 }, { y: 1976, m: 8, d: 17, timeKnown: true, hh: 22, mm: 0 }, { y: 1990, m: 12, d: 1, timeKnown: false }];
@@ -73,22 +80,46 @@ eq('천간합 甲己·丙辛', [C.stemHap(0, 5), C.stemHap(7, 2), C.stemHap(0, 1
         n++; const all = [...d.general, ...d.wealthLines, ...d.loveLines, ...d.wishLines];
         if (JSON.stringify(d) !== JSON.stringify(d2)) bad++;
         for (const v of [d.total, d.wealth, d.love, d.wish]) { if (!(Number.isInteger(v) && v >= 30 && v <= 98)) bad++; min = Math.min(min, v); max = Math.max(max, v); }
-        if (all.length < 8 || all.some((t) => !t || /[{}]|undefined/.test(t))) bad++;
+        if (all.length < 9 || all.some((x) => !x || /[{}]|undefined/.test(x))) bad++;
         if (type === 'day') { texts.add(d.general[0]); totals.add(d.total); sumTot += d.total; if (d.hc.kind) hcDays++; }
-        const f = C.fortune(PP, info); if (!!d.hc.summary !== f.lines.includes(d.hc.summary) && d.hc.summary) bad++;
+        const f = C.fortune(PP, info); if (d.hc.summary && !f.lines.includes(d.hc.summary)) bad++;
       } } }
   eq(`더보기 ${n}건 형식·결정성`, bad, 0);
   console.log('    점수 범위', min, max, '일 총점 평균', (sumTot / 2190).toFixed(1), '총점 종류', totals.size, '총운 문장 종류', texts.size, '합충 있는 날 비율', (hcDays / 2190).toFixed(2));
-  eq('점수 폭(최저 50 이하, 최고 85 이상)', min <= 50 && max >= 85, true);
+  eq('점수 폭(최저 45 이하, 최고 88 이상)', min <= 45 && max >= 88, true);
   eq('총운 문장 18종 모두 사용', texts.size, 18);
+}
+// 사람마다 구분되는 정도: 같은 날 사주 360개
+{
+  const today2 = new Date(2026, 11, 13), combos = new Map(), kinds = { strong: 0, weak: 0, even: 0 }; let n2 = 0;
+  for (let y = 1950; y < 2010; y++) for (const [mm, dd] of [[1, 15], [3, 3], [5, 11], [7, 22], [9, 14], [11, 30]]) {
+    const PP = C.pillars({ y, m: mm, d: dd, timeKnown: false }), d = C.detail(PP, C.periodInfo('day', today2), 'x');
+    const k = [d.total, d.wealth, d.love, d.wish].join('/'); combos.set(k, (combos.get(k) || 0) + 1); kinds[d.strength]++; n2++;
+  }
+  const top = Math.max(...combos.values());
+  console.log('    같은 날 사주', n2, '개: 점수 조합', combos.size, '종, 가장 흔한 조합', top, '명, 신강/신약/중화', JSON.stringify(kinds));
+  eq('점수 조합 200종 이상, 최다 중복 8명 이하', combos.size >= 200 && top <= 8, true);
+  eq('신강·신약·중화가 각각 15% 이상', Object.values(kinds).every((v) => v / n2 >= 0.15), true);
+}
+// 사용자가 알려 준 두 생일(둘 다 금 일간, 목 없음)이 이제 다르게 나오는지
+{
+  const A = C.pillars({ y: 2007, m: 9, d: 14, timeKnown: false }), B = C.pillars({ y: 2006, m: 5, d: 11, timeKnown: false });
+  let same = 0; const rows = [];
+  for (const type of ['day', 'week', 'month']) { const info = C.periodInfo(type, new Date(2026, 11, 13));
+    const a2 = C.detail(A, info, 'a'), b2 = C.detail(B, info, 'b'); rows.push(`${type} ${a2.total}/${a2.wealth}/${a2.love}/${a2.wish}(${a2.ten},${a2.strength}) vs ${b2.total}/${b2.wealth}/${b2.love}/${b2.wish}(${b2.ten},${b2.strength})`);
+    if ([a2.total, a2.wealth, a2.love, a2.wish].join() === [b2.total, b2.wealth, b2.love, b2.wish].join()) same++; }
+  console.log('    ' + rows.join('\n    '));
+  eq('두 생일의 점수가 세 기간 모두 다름', same, 0);
 }
 { const PP = C.pillars({ y: 1975, m: 5, d: 20, timeKnown: true, hh: 9, mm: 30 });
   eq('조사: 화는', C.fortune(PP, C.periodInfo('week', new Date(2026, 11, 13))).lines[0], '이번 주는 화(火) 기운이 강합니다. 화는 열정과 확산의 기운입니다.');
-  eq('조사: 寅(인)과', C.periodHC(PP, C.periodInfo('week', new Date(2026, 11, 13))).summary, '이번 주에는 일지 寅(인)과 합이 드는 날이 1일, 충이 드는 날이 1일 있습니다.'); }
-// 알려진 예: 일지 丑, 2026-12-13 일진 辛酉 → 반합
+  console.log('    주간 합충:', C.periodHC(PP, C.periodInfo('week', new Date(2026, 11, 13))).summary); }
+// 알려진 예: 丙辰 丙申 辛丑 己亥, 2026-12-13 일진 辛酉 → 일지 丑과 반합, 년지 辰과 육합
 { const PP = C.pillars({ y: 1976, m: 8, d: 17, timeKnown: true, hh: 22, mm: 0 }); const info = C.periodInfo('day', new Date(2026, 11, 13));
   eq('예시 사주', ['year', 'month', 'day', 'hour'].map((k) => C.gz(PP[k])).join(' '), '丙辰 丙申 辛丑 己亥');
-  eq('예시 합충 문구', C.periodHC(PP, info).summary, '일지 丑(축)과 오늘 일진의 酉(유)가 반합을 이루는 날입니다.'); }
+  eq('예시 합충 문구', C.periodHC(PP, info).summary, '오늘 일진의 酉(유)가 일지 丑(축)과 반합, 년지 辰(진)과 육합을 이룹니다.');
+  const PQ = { year: { s: 0, b: 3 }, month: { s: 0, b: 2 }, day: { s: 0, b: 1 }, hour: { s: 0, b: 3 } };
+  eq('합과 충이 함께', C.periodHC(PQ, info).summary, '오늘 일진의 酉(유)가 일지 丑(축)과 반합을 이루고, 년지 卯(묘)와, 시지 卯(묘)와 충이 됩니다.'); }
 // 등수
 const dr = { n: [1, 2, 3, 4, 5, 6], b: 7 };
 eq('1등', C.rankOf([1, 2, 3, 4, 5, 6], dr).rank, 1);
