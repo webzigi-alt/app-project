@@ -10,7 +10,8 @@
 
 | 경로 | 내용 |
 |---|---|
-| `src/core.js` | 사주·절기·음력 계산, 번호 추출, QR 주소 해석 |
+| `src/core.js` | 사주·절기·음력 계산, 합·충, 운세 점수, 번호 추출, QR 주소 해석 |
+| `src/fortune_text.js` | 더보기 운세(총운·재물운·애정운·소망운) 문구 |
 | `src/app.js`, `src/template.html` | 화면 |
 | `src/terms.json` | 1899~2101년 절기 시각표 (`npm run terms`로 다시 생성) |
 | `android/` | Capacitor 안드로이드 프로젝트 |

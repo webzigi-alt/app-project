@@ -35,6 +35,27 @@ with sync_playwright() as pw:
     assert len(dl)==1 and pg.inner_text('.bydow .lno')=='월' and pg.inner_text('.dcap').startswith('월요일 12/14'), dl
     assert pg.locator('.point .tile').count()==4
     pg.screenshot(path=SHOTS+'/a1-day.png',full_page=True)
+    # 더보기: 총점 + 재물운·애정운·소망운 (오늘·이번 주·이번 달)
+    assert pg.locator('.more').count()==0 and pg.inner_text('[data-act=more]')=='더보기'
+    base=pg.inner_text('.card:has([data-act=more]) .card-h')
+    def more_check(pp,label):
+        assert pp.locator('.more').count()==1 and pp.inner_text('[data-act=more]')=='접기' and pp.get_attribute('[data-act=more]','aria-expanded')=='true'
+        assert [e.inner_text() for e in pp.query_selector_all('.more h3')]==['총운','재물운','애정운','소망운']
+        nums=[int(e.inner_text()) for e in pp.query_selector_all('.vb em')]; tot=int(pp.inner_text('.gauge b'))
+        assert len(nums)==3 and all(30<=x<=98 for x in nums+[tot]) and [e.inner_text() for e in pp.query_selector_all('.vb small')]==['재물운','애정운','소망운'], nums
+        assert label+' 총점' in pp.inner_text('.gauge') and pp.locator('.more .ftext').count()>=8
+        hs=[float(e.get_attribute('style').split(':')[1].rstrip('%')) for e in pp.query_selector_all('.vt i')]; assert hs==[float(x) for x in nums]
+        assert '{' not in pp.inner_text('.more') and 'undefined' not in pp.inner_text('.more')
+        return (tot,nums,pp.inner_text('.more'))
+    pg.click('[data-act=more]'); m_day=more_check(pg,'오늘'); pg.screenshot(path=SHOTS+'/g1-more-day.png',full_page=True); nofit(pg,'more day')
+    assert balls(pg,'.bydow .line')==dl, 'numbers changed by more'
+    tab(pg,'이번 주'); m_week=more_check(pg,'이번 주'); nofit(pg,'more week')
+    tab(pg,'이번 달'); m_month=more_check(pg,'이번 달'); pg.screenshot(path=SHOTS+'/g2-more-month.png',full_page=True)
+    assert '월건' in m_month[2] and '일진' in m_day[2]
+    tab(pg,'내 로또'); assert pg.locator('[data-act=more]').count()==0
+    tab(pg,'오늘'); assert more_check(pg,'오늘')==m_day, 'more not deterministic'
+    pg.reload(); assert pg.locator('.more').count()==0; pg.click('[data-act=more]'); assert more_check(pg,'오늘')==m_day
+    pg.click('[data-act=more]'); assert pg.locator('.more').count()==0 and pg.inner_text('[data-act=more]')=='더보기'
     tab(pg,'이번 주'); assert '12/14 ~ 12/20' in pg.inner_text('#view')
     wk=balls(pg,'.bydow .line'); lnos=[e.inner_text() for e in pg.query_selector_all('.bydow .lno')]
     assert lnos==['월','화','수','목','금'] and wk[0]==dl[0] and len({tuple(l) for l in wk})==5
@@ -129,6 +150,7 @@ with sync_playwright() as pw:
     assert '이번 주 추첨 결과' in p2.inner_text('.lastweek') and '5등 당첨' in p2.inner_text('.lastweek') and [e.inner_text() for e in p2.query_selector_all('.lastweek .rank')][2]=='5등'
     assert '12/21 ~ 12/27' in p2.inner_text('.preview') and p2.locator('.preview .wd').count()==5 and p2.locator('.preview .wd.best').count()==1 and p2.locator('.preview .ball').count()==0
     p2.screenshot(path=SHOTS+'/c2-sun.png',full_page=True); nofit(p2,'sun')
+    p2.click('[data-act=more]'); assert p2.locator('.more h3').count()==4 and '오늘 총점' in p2.inner_text('.gauge'); p2.click('[data-act=more]')   # 주말에도 더보기
     tab(p2,'이번 주'); assert '12/14 ~ 12/20' in p2.inner_text('#view') and balls(p2,'.bydow .line')==wk
     tab(p2,'이번 달'); md=[e.inner_text() for e in p2.query_selector_all('.mday')]; assert md[-1]=='18금' and len(md)==14, md
     assert [e.inner_text() for e in p2.query_selector_all('.mgroup >> nth=2 >> .rank')][2]=='5등'
@@ -143,6 +165,9 @@ with sync_playwright() as pw:
     assert '2027년 1월' in p2.inner_text('#view'); p2.screenshot(path=SHOTS+'/c3-jan.png',full_page=True)
     # 좁은 화면·다크
     p2=at('2026-12-21T09:00:00',d1255,w=320,h=640)
+    p2.click('[data-act=more]')
+    for t in ['오늘','이번 주','이번 달']: tab(p2,t); assert p2.locator('.more').count()==1; nofit(p2,'320 more '+t)
+    p2.screenshot(path=SHOTS+'/g3-320-more.png',full_page=True); p2.click('[data-act=more]')
     for t in ['오늘','이번 주','이번 달']: tab(p2,t); nofit(p2,'320 '+t)
     p2.screenshot(path=SHOTS+'/c4-320-month.png',full_page=True); p2.click('nav >> text=당첨조회'); nofit(p2,'320 check')
     p2=at('2026-12-21T09:00:00',d1255,scheme='dark'); tab(p2,'이번 달'); p2.screenshot(path=SHOTS+'/c5-dark-month.png',full_page=True)

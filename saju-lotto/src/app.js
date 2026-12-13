@@ -4,7 +4,7 @@ import * as C from './core.js';
 /* ================= 상태·저장 ================= */
 const LS = 'sajulotto.v1';
 const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile' };
-const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null };
+const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false };
 
 // 안드로이드 앱(Capacitor)에서 실행 중인지
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -295,6 +295,20 @@ function pillarCard(P, p) {
   </section>`;
 }
 
+// 더보기: 총점과 재물운·애정운·소망운
+function moreHtml(d, info) {
+  const c = 2 * Math.PI * 42;
+  const bar = (name, v) => `<div class="vb"><span class="vt"><i style="height:${v}%"></i></span><em>${v}</em><small>${name}</small></div>`;
+  const sec = (name, lines) => `<h3>${name}</h3>${lines.map((l) => `<p class="ftext">${esc(l)}</p>`).join('')}`;
+  return `<div class="more">
+    <div class="scorerow">
+      <div class="gauge" role="img" aria-label="총점 ${d.total}점"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" class="g0"/><circle cx="50" cy="50" r="42" class="g1" stroke-dasharray="${(c * d.total / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/></svg><b>${d.total}</b><span>${TYPE_KO[info.type]} 총점</span></div>
+      <div class="vbars">${bar('재물운', d.wealth)}${bar('애정운', d.love)}${bar('소망운', d.wish)}</div>
+    </div>
+    ${sec('총운', d.general)}${sec('재물운', d.wealthLines)}${sec('애정운', d.loveLines)}${sec('소망운', d.wishLines)}
+    <p class="muted tnote">점수와 풀이는 사주와 ${info.type === 'month' ? '월건' : '일진'}의 오행·십성·합충 관계로 계산한 재미용 지표입니다.</p>
+  </div>`;
+}
 function periodCards(p, today, r) {
   const { info, f, lines, days, weekend, skip } = r;
   const isDay = info.type === 'day';
@@ -304,6 +318,8 @@ function periodCards(p, today, r) {
     <div class="card-h"><h2>${TYPE_KO[info.type]}의 운</h2><span class="muted">${esc(info.label)}</span></div>
     <div class="chips">${info.parts.map((x) => `<span class="chip">${x.name} <b>${C.gz(x.p)}</b> ${C.gzKo(x.p)}</span>`).join('')}<span class="chip strong e${f.dom}t">${C.EL_KO[f.dom]}(${C.EL[f.dom]}) 강함 · ${f.rel}</span></div>
     ${f.lines.map((l) => `<p class="ftext">${esc(l)}</p>`).join('')}
+    <div class="btns morebtn"><button class="btn small" data-act="more" aria-expanded="${UI.more}">${UI.more ? '접기' : '더보기'}</button></div>
+    ${UI.more ? moreHtml(C.detail(r.P, info, `${C.profileSeed(p.name, r.P)}|more|${info.type}|${info.key}`), info) : ''}
   </section>
   ${info.type === 'month' ? monthCard(p, today) : weekend ? `<section class="card weekend"><div class="card-h"><h2>오늘의 행운 번호</h2></div>
     <p class="ftext">토요일과 일요일에는 번호를 뽑지 않습니다. 월~금 요일별 번호는 <button class="link big" data-act="period" data-v="week">이번 주</button> 탭에서 볼 수 있습니다.</p></section>${today.getDay() === 6 ? drawDayCard(p, today) : sundayCards(p, today)}` : `<section class="card">
@@ -684,6 +700,7 @@ document.addEventListener('click', async (ev) => {
   const a = t.dataset.act, id = t.dataset.id;
   if (a === 'tab') { UI.tab = t.dataset.v; UI.form = null; UI.delAsk = null; render(); window.scrollTo(0, 0); }
   else if (a === 'period') { UI.period = t.dataset.v; render(); }
+  else if (a === 'more') { UI.more = !UI.more; render(); }
   else if (a === 'use') { S.activeId = id; save('profiles'); if (UI.tab === 'fam') UI.tab = 'num'; render(); }
   else if (a === 'new') { UI.tab = 'fam'; UI.form = blankForm(); render(); window.scrollTo(0, 0); }
   else if (a === 'edit') {

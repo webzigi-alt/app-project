@@ -54,6 +54,41 @@ eq('QR 잘못된 번호', C.parseQr('https://qr.dhlottery.co.kr/?v=1243q13161719
 eq('QR 중복 번호', C.parseQr('https://qr.dhlottery.co.kr/?v=1243q131313192739'), null);
 eq('QR 아님', C.parseQr('https://example.com/?v=abc'), null);
 eq('QR 빈 용지', C.parseQr('https://qr.dhlottery.co.kr/?v=1243n000000000000'), null);
+// 합·충
+eq('육합 子丑', C.branchRel(0, 1), 'yukhap'); eq('육합 寅亥', C.branchRel(2, 11), 'yukhap'); eq('육합 午未', C.branchRel(6, 7), 'yukhap');
+eq('충 子午', C.branchRel(0, 6), 'chung'); eq('충 卯酉', C.branchRel(3, 9), 'chung'); eq('충 巳亥', C.branchRel(11, 5), 'chung');
+eq('반합 巳酉丑', [C.branchRel(1, 9), C.branchRel(5, 1), C.branchRel(9, 5)], ['banhap', 'banhap', 'banhap']);
+eq('반합 申子辰', C.branchRel(8, 4), 'banhap'); eq('무관 子寅', C.branchRel(0, 2), null); eq('같은 글자', C.branchRel(4, 4), null);
+{ let sym = 0, yk = 0, ch = 0, bh = 0; for (let a2 = 0; a2 < 12; a2++) for (let b2 = 0; b2 < 12; b2++) { const r = C.branchRel(a2, b2); if (r !== C.branchRel(b2, a2)) sym++; if (r === 'yukhap') yk++; if (r === 'chung') ch++; if (r === 'banhap') bh++; }
+  eq('합충 대칭·개수(육합 12, 충 12, 반합 24)', [sym, yk, ch, bh], [0, 12, 12, 24]); }
+eq('천간합 甲己·丙辛', [C.stemHap(0, 5), C.stemHap(7, 2), C.stemHap(0, 1)], [true, true, false]);
+// 더보기 점수·문구: 2년치 날짜 × 사주 3개
+{
+  const profs = [{ y: 1975, m: 5, d: 20, timeKnown: true, hh: 9, mm: 30 }, { y: 1976, m: 8, d: 17, timeKnown: true, hh: 22, mm: 0 }, { y: 1990, m: 12, d: 1, timeKnown: false }];
+  let bad = 0, n = 0, min = 100, max = 0; const texts = new Set(), totals = new Set(); let hcDays = 0, sumTot = 0;
+  for (const pf of profs) { const PP = C.pillars(pf);
+    for (let i = 0; i < 730; i++) { const dt = C.addDays(new Date(2026, 0, 1), i);
+      for (const type of (i % 7 === 0 ? ['day', 'week', 'month'] : ['day'])) {
+        const info = C.periodInfo(type, dt), d = C.detail(PP, info, 'seed|' + type + '|' + info.key), d2 = C.detail(PP, info, 'seed|' + type + '|' + info.key);
+        n++; const all = [...d.general, ...d.wealthLines, ...d.loveLines, ...d.wishLines];
+        if (JSON.stringify(d) !== JSON.stringify(d2)) bad++;
+        for (const v of [d.total, d.wealth, d.love, d.wish]) { if (!(Number.isInteger(v) && v >= 30 && v <= 98)) bad++; min = Math.min(min, v); max = Math.max(max, v); }
+        if (all.length < 8 || all.some((t) => !t || /[{}]|undefined/.test(t))) bad++;
+        if (type === 'day') { texts.add(d.general[0]); totals.add(d.total); sumTot += d.total; if (d.hc.kind) hcDays++; }
+        const f = C.fortune(PP, info); if (!!d.hc.summary !== f.lines.includes(d.hc.summary) && d.hc.summary) bad++;
+      } } }
+  eq(`더보기 ${n}건 형식·결정성`, bad, 0);
+  console.log('    점수 범위', min, max, '일 총점 평균', (sumTot / 2190).toFixed(1), '총점 종류', totals.size, '총운 문장 종류', texts.size, '합충 있는 날 비율', (hcDays / 2190).toFixed(2));
+  eq('점수 폭(최저 50 이하, 최고 85 이상)', min <= 50 && max >= 85, true);
+  eq('총운 문장 18종 모두 사용', texts.size, 18);
+}
+{ const PP = C.pillars({ y: 1975, m: 5, d: 20, timeKnown: true, hh: 9, mm: 30 });
+  eq('조사: 화는', C.fortune(PP, C.periodInfo('week', new Date(2026, 11, 13))).lines[0], '이번 주는 화(火) 기운이 강합니다. 화는 열정과 확산의 기운입니다.');
+  eq('조사: 寅(인)과', C.periodHC(PP, C.periodInfo('week', new Date(2026, 11, 13))).summary, '이번 주에는 일지 寅(인)과 합이 드는 날이 1일, 충이 드는 날이 1일 있습니다.'); }
+// 알려진 예: 일지 丑, 2026-12-13 일진 辛酉 → 반합
+{ const PP = C.pillars({ y: 1976, m: 8, d: 17, timeKnown: true, hh: 22, mm: 0 }); const info = C.periodInfo('day', new Date(2026, 11, 13));
+  eq('예시 사주', ['year', 'month', 'day', 'hour'].map((k) => C.gz(PP[k])).join(' '), '丙辰 丙申 辛丑 己亥');
+  eq('예시 합충 문구', C.periodHC(PP, info).summary, '일지 丑(축)과 오늘 일진의 酉(유)가 반합을 이루는 날입니다.'); }
 // 등수
 const dr = { n: [1, 2, 3, 4, 5, 6], b: 7 };
 eq('1등', C.rankOf([1, 2, 3, 4, 5, 6], dr).rank, 1);
