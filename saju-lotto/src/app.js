@@ -306,7 +306,6 @@ function moreHtml(d, info) {
       <div class="vbars">${bar('재물운', d.wealth)}${bar('애정운', d.love)}${bar('소망운', d.wish)}</div>
     </div>
     ${sec('총운', d.general)}${sec('재물운', d.wealthLines)}${sec('애정운', d.loveLines)}${sec('소망운', d.wishLines)}
-    <p class="muted tnote">점수와 풀이는 사주와 ${info.type === 'month' ? '월건' : '일진'}의 오행·십성·합충 관계로 계산한 참고·오락용 지표입니다.</p>
   </div>`;
 }
 function periodCards(p, today, r) {

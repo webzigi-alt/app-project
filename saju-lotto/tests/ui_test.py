@@ -53,7 +53,7 @@ with sync_playwright() as pw:
     assert balls(pg,'.bydow .line')==dl, 'numbers changed by more'
     tab(pg,'이번 주'); m_week=more_check(pg,'이번 주'); nofit(pg,'more week')
     tab(pg,'이번 달'); m_month=more_check(pg,'이번 달'); pg.screenshot(path=SHOTS+'/g2-more-month.png',full_page=True)
-    assert '월건' in m_month[2] and '일진' in m_day[2]
+    assert all('참고·오락용 지표' not in x[2] and '점수와 풀이는' not in x[2] for x in (m_day,m_week,m_month))
     tab(pg,'내 로또'); assert pg.locator('[data-act=more]').count()==0
     tab(pg,'오늘'); assert more_check(pg,'오늘')==m_day, 'more not deterministic'
     pg.reload(); assert pg.locator('.more').count()==0; pg.click('[data-act=more]'); assert more_check(pg,'오늘')==m_day
