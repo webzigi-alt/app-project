@@ -26,6 +26,18 @@ with sync_playwright() as pw:
     pg.click('text=프로필 등록')
     assert pg.inner_text('#view').strip().startswith('입력하신 정보는 기기에만 보관됩니다.') and pg.evaluate("document.querySelector('#view .card').firstElementChild.classList.contains('privacy')")
     pg.screenshot(path=SHOTS+'/a0-form.png')
+    # 윤달 칸: 항상 보이고, 양력일 때는 비활성 / 음력을 고르면 체크 가능
+    lw=lambda:pg.evaluate("(()=>{const e=document.querySelector('#leapwrap'),i=e.querySelector('input');return [getComputedStyle(e).visibility,i.disabled,e.innerText.trim()]})()")
+    assert lw()==['visible',True,'윤달 (음력만)'], lw()
+    pg.check('[value=lunar]'); assert lw()==['visible',False,'윤달'], lw(); pg.check('[name=leap]'); pg.screenshot(path=SHOTS+'/a0-form-lunar.png')
+    # 음력 1976 윤8월 15일 = 양력 1976-10-08 (癸巳일), 윤달 체크 안 하면 양력 9/8 (癸亥일)
+    pg.fill('[name=name]','윤달'); pg.fill('[name=y]','1976'); pg.fill('[name=m]','8'); pg.fill('[name=d]','15'); pg.check('[name=unknown]'); pg.click('button[type=submit]')
+    assert '(윤달)' in pg.inner_text('.card-h') and [e.inner_text().split()[0] for e in pg.query_selector_all('.pcol >> nth=1 >> .gz b')]==['癸','巳']
+    pg.click('nav >> text=가족'); pg.click('.prof >> text=수정'); assert lw()==['visible',False,'윤달'] and pg.is_checked('[name=leap]')
+    pg.uncheck('[name=leap]'); pg.click('button[type=submit]'); assert [e.inner_text().split()[0] for e in pg.query_selector_all('.pcol >> nth=1 >> .gz b')]==['癸','亥']
+    pg.click('nav >> text=가족'); pg.click('.prof >> text=수정'); pg.check('[value=lunar]'); pg.check('[name=leap]'); pg.fill('[name=m]','7'); pg.click('button[type=submit]'); assert '해당 윤달이 없거나' in pg.inner_text('#ferr')
+    pg.check('[value=solar]'); assert lw()[1] is True; pg.click('text=취소')
+    pg.click('.prof >> text=삭제'); pg.click('.prof >> .danger'); pg.click('text=프로필 추가')
     pg.click('button[type=submit]'); assert '이름을 입력' in pg.inner_text('#ferr')
     pg.fill('[name=name]','나'); pg.fill('[name=y]','1975'); pg.fill('[name=m]','2'); pg.fill('[name=d]','30'); pg.fill('[name=hh]','9')
     pg.click('button[type=submit]'); assert '없는 날짜' in pg.inner_text('#ferr')

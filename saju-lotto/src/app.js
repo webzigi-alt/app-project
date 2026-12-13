@@ -451,7 +451,7 @@ function formHtml() {
   <form id="pform" novalidate>
     <label class="fld"><span>이름</span><input name="name" maxlength="12" value="${esc(f.name)}" placeholder="예: 나, 아내, 큰딸" autocomplete="off"></label>
     <div class="fld"><span>달력</span><div class="radio"><label><input type="radio" name="cal" value="solar" ${f.cal === 'solar' ? 'checked' : ''}> 양력</label><label><input type="radio" name="cal" value="lunar" ${f.cal === 'lunar' ? 'checked' : ''}> 음력</label>
-      <label class="${f.cal === 'lunar' ? '' : 'off'}" id="leapwrap"><input type="checkbox" name="leap" ${f.leap ? 'checked' : ''}> 윤달</label></div></div>
+      <label class="${f.cal === 'lunar' ? '' : 'off'}" id="leapwrap"><input type="checkbox" name="leap" ${f.leap ? 'checked' : ''} ${f.cal === 'lunar' ? '' : 'disabled'}> 윤달<small> (음력만)</small></label></div></div>
     <div class="fld"><span>생년월일</span><div class="row3"><input name="y" inputmode="numeric" placeholder="년(4자리)" value="${f.y}"><input name="m" inputmode="numeric" placeholder="월" value="${f.m}"><input name="d" inputmode="numeric" placeholder="일" value="${f.d}"></div></div>
     <div class="fld"><span>태어난 시간</span><div class="row3"><input name="hh" inputmode="numeric" placeholder="시(0~23)" value="${f.hh}" ${f.timeKnown ? '' : 'disabled'}><input name="mm" inputmode="numeric" placeholder="분" value="${f.mm}" ${f.timeKnown ? '' : 'disabled'}><label class="chk"><input type="checkbox" name="unknown" ${f.timeKnown ? '' : 'checked'}> 모름</label></div></div>
     <label class="chk wide"><input type="checkbox" name="adj30" ${f.adj30 ? 'checked' : ''}> 시간을 30분 늦춰 계산 (한국 경도 보정, 23:30~01:30을 자시로 봄)</label>
@@ -774,7 +774,7 @@ document.addEventListener('change', async (ev) => {
   }
   const fm = ev.target.closest('#pform');
   if (!fm) return;
-  if (ev.target.name === 'cal') fm.querySelector('#leapwrap').classList.toggle('off', ev.target.value !== 'lunar');
+  if (ev.target.name === 'cal') { const lunar = ev.target.value === 'lunar'; fm.querySelector('#leapwrap').classList.toggle('off', !lunar); fm.elements.leap.disabled = !lunar; }
   if (ev.target.name === 'unknown') { fm.elements.hh.disabled = fm.elements.mm.disabled = ev.target.checked; }
 });
 // 남은 시간 표시 갱신
