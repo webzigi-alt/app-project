@@ -31,6 +31,9 @@ with sync_playwright() as pw:
     pg.click('button[type=submit]'); assert '없는 날짜' in pg.inner_text('#ferr')
     pg.fill('[name=m]','5'); pg.fill('[name=d]','20'); pg.fill('[name=mm]','30'); pg.click('button[type=submit]')
     assert '乙' in pg.inner_text('.pillars')
+    fw=pg.evaluate("[getComputedStyle(document.querySelector('.gz b')).fontWeight,getComputedStyle(document.querySelector('.gz b')).fontFamily,getComputedStyle(document.body).fontFamily]")
+    assert fw[0]=='700' and fw[1]==fw[2], fw   # 사주 글자: 본문과 같은 고딕 계열의 굵은 글씨
+    pg.locator('.card >> nth=0').screenshot(path=SHOTS+'/a1-pillars.png')
     dl=balls(pg,'.bydow .line')
     assert len(dl)==1 and pg.inner_text('.bydow .lno')=='월' and pg.inner_text('.dcap').startswith('월요일 12/14'), dl
     assert pg.locator('.point .tile').count()==4
