@@ -173,6 +173,11 @@ with sync_playwright() as pw:
     for t in ['오늘','이번 주','이번 달']: tab(p2,t); nofit(p2,'320 '+t)
     p2.screenshot(path=SHOTS+'/c4-320-month.png',full_page=True); p2.click('nav >> text=당첨조회'); nofit(p2,'320 check')
     p2=at('2026-12-21T09:00:00',d1255,scheme='dark'); tab(p2,'이번 달'); p2.screenshot(path=SHOTS+'/c5-dark-month.png',full_page=True)
+    # 색상 고정(백자 청화): 폰이 다크 모드여도 같은 밝은 색
+    css=lambda pp,sel,prop:pp.evaluate("([s,p])=>getComputedStyle(document.querySelector(s)).getPropertyValue(p)",[sel,prop])
+    for pp in (p2,pg):
+        assert css(pp,'body','background-color')=='rgb(242, 245, 250)' and css(pp,'.card','background-color')=='rgb(255, 255, 255)' and css(pp,'body','color')=='rgb(28, 36, 51)', css(pp,'body','background-color')
+        assert css(pp,'nav button.on','color')=='rgb(47, 95, 168)'
 
     # ---------- E. 내 로또 (구입한 로또) ----------
     import cv2, numpy as np
