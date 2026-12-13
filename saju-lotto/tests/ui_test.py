@@ -23,7 +23,10 @@ with sync_playwright() as pw:
     # ---------- A. 월요일(12/14) 기본 흐름 ----------
     pg=newpage(b,'2026-12-14T10:00:00')
     pg.screenshot(path=SHOTS+'/a0-empty.png')
-    pg.click('text=프로필 등록'); pg.click('button[type=submit]'); assert '이름을 입력' in pg.inner_text('#ferr')
+    pg.click('text=프로필 등록')
+    assert pg.inner_text('#view').strip().startswith('입력하신 정보는 기기에만 보관됩니다.') and pg.evaluate("document.querySelector('#view .card').firstElementChild.classList.contains('privacy')")
+    pg.screenshot(path=SHOTS+'/a0-form.png')
+    pg.click('button[type=submit]'); assert '이름을 입력' in pg.inner_text('#ferr')
     pg.fill('[name=name]','나'); pg.fill('[name=y]','1975'); pg.fill('[name=m]','2'); pg.fill('[name=d]','30'); pg.fill('[name=hh]','9')
     pg.click('button[type=submit]'); assert '없는 날짜' in pg.inner_text('#ferr')
     pg.fill('[name=m]','5'); pg.fill('[name=d]','20'); pg.fill('[name=mm]','30'); pg.click('button[type=submit]')
@@ -97,7 +100,7 @@ with sync_playwright() as pw:
     pg.screenshot(path=SHOTS+'/b3-check.png',full_page=True); nofit(pg,'check')
     # 프로필 수정: 시작일 유지, 추첨 전 기록은 새 이름 기준으로 다시 뽑음(추첨 끝난 기록은 유지)
     pg.click('nav >> text=가족'); pg.screenshot(path=SHOTS+'/b4-fam.png',full_page=True)
-    pg.click('.prof:has-text("1975") >> text=수정'); pg.fill('[name=name]','본인'); pg.click('button[type=submit]')
+    pg.click('.prof:has-text("1975") >> text=수정'); assert '입력하신 정보는 기기에만 보관됩니다.' in pg.inner_text('.privacy'); pg.fill('[name=name]','본인'); pg.click('button[type=submit]')
     st=state(pg); hs2=sorted([x for x in st['history'] if x['pid']==pid],key=lambda x:x['key'])
     assert st['profiles'][0]['since']=='2026-11-01' and hs2[-2]['lines']==hs[-2]['lines'] and hs2[-1]['lines']!=wk and len(hs2)==7
     tab(pg,'이번 주'); assert balls(pg,'.bydow .line')==hs2[-1]['lines']

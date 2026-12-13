@@ -431,7 +431,8 @@ function viewCheck() {
 /* ================= 화면: 가족 ================= */
 function formHtml() {
   const f = UI.form;
-  return `<section class="card"><div class="card-h"><h2>${f.id ? '프로필 수정' : '프로필 등록'}</h2></div>
+  return `<section class="card"><p class="note privacy">${UI.cloud === 'account' ? '입력하신 정보는 이 기기와 내 Claude 계정의 비공개 저장 공간에만 보관됩니다.' : '입력하신 정보는 기기에만 보관됩니다.'}</p>
+    <div class="card-h"><h2>${f.id ? '프로필 수정' : '프로필 등록'}</h2></div>
   <form id="pform" novalidate>
     <label class="fld"><span>이름</span><input name="name" maxlength="12" value="${esc(f.name)}" placeholder="예: 나, 아내, 큰딸" autocomplete="off"></label>
     <div class="fld"><span>달력</span><div class="radio"><label><input type="radio" name="cal" value="solar" ${f.cal === 'solar' ? 'checked' : ''}> 양력</label><label><input type="radio" name="cal" value="lunar" ${f.cal === 'lunar' ? 'checked' : ''}> 음력</label>
