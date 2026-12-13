@@ -346,14 +346,15 @@ export function detail(P, info, seed) {
   const fill = (x) => x.replace(/\{때\}/g, WHEN[info.type]).replace(/\{동안\}/g, DURING[info.type]);
   const pick = (bank, score, key) => { const a = bank[tier(score)]; return fill(a[Math.floor(rnd(key) * a.length)]); };
   const stKey = st.kind === 'even' ? 'even' : `${st.kind}_${u > 0 ? 'help' : 'use'}`;
-  const general = [pick(T.GENERAL, total, 'g'), T.GENERAL_TG[ten], fill(T.STRENGTH_TEXT[stKey])];
+  const one = (a, key) => a[Math.floor(rnd(key) * a.length)]; // 여러 문장 가운데 하나
+  const general = [pick(T.GENERAL, total, 'g'), one(T.GENERAL_TG[ten], 'tg|g'), fill(T.STRENGTH_TEXT[stKey])];
   const tw = tenFor('w'), tl = tenFor('l'), ts = tenFor('s');
-  if (hc.kind) general.push(T.HC_TEXT[hc.kind]);
-  const loveLines = [pick(T.LOVE, love, 'l'), T.LOVE_TG[tl]];
-  if (hc.stemHap) loveLines.push('일간과 천간합이 들어 마음이 통하는 인연의 기운이 있습니다.');
+  if (hc.kind) general.push(one(T.HC_TEXT[hc.kind], 'hc'));
+  const loveLines = [pick(T.LOVE, love, 'l'), one(T.LOVE_TG[tl], 'tg|l')];
+  if (hc.stemHap) loveLines.push(one(T.HC_TEXT.stemHap, 'sh'));
   return {
     total, wealth, love, wish, ten: TEN[ten], strength: st.kind, hc,
-    general, wealthLines: [pick(T.WEALTH, wealth, 'w'), T.WEALTH_TG[tw]], loveLines, wishLines: [pick(T.WISH, wish, 's'), T.WISH_TG[ts]],
+    general, wealthLines: [pick(T.WEALTH, wealth, 'w'), one(T.WEALTH_TG[tw], 'tg|w')], loveLines, wishLines: [pick(T.WISH, wish, 's'), one(T.WISH_TG[ts], 'tg|s')],
   };
 }
 

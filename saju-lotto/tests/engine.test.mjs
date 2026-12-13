@@ -1,4 +1,5 @@
 import * as C from '../src/core.js';
+import * as T from '../src/fortune_text.js';
 import KLC from 'korean-lunar-calendar';
 let fail = 0;
 const eq = (name, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) fail++; console.log(ok ? 'ok  ' : 'FAIL', name, ok ? '' : `got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
@@ -123,6 +124,33 @@ eq('신약 예(庚申 庚申 甲申 庚午)', C.strength({ year: { s: 6, b: 8 },
   console.log('    두 사람 비교', pairs, '건: 네 항목 모두 같은 비율', (all4 / pairs * 100).toFixed(2) + '%', '세 항목 이상', (three / pairs * 100).toFixed(2) + '%', '서로 다른 문단 수', used.size);
   eq('네 항목이 모두 같은 경우 0.5% 미만', all4 / pairs < 0.005, true);
   const info = C.periodInfo('week', new Date(2026, 11, 13)); eq('같은 사람·같은 기간은 항상 같은 문구', sec('큰딸', A, info), sec('큰딸', A, info));
+}
+// 십성·합충 문장 묶음: 십성마다 4문장, 합·충 5문장씩, 전체 문장에 중복이 없고 마침표로 끝나는지
+{
+  const banks = [T.GENERAL_TG, T.WEALTH_TG, T.LOVE_TG, T.WISH_TG];
+  eq('십성 문장 4묶음 × 10십성 × 4문장', banks.map((b) => b.length + ':' + b.every((a) => a.length === 4)), ['10:true', '10:true', '10:true', '10:true']);
+  eq('합·충·천간합 문장 수', [T.HC_TEXT.hap.length, T.HC_TEXT.chung.length, T.HC_TEXT.stemHap.length], [5, 5, 3]);
+  const all = [...banks.flat(2), ...Object.values(T.HC_TEXT).flat()];
+  eq('문장 173개 중복 없음', [all.length, new Set(all).size], [173, 173]);
+  eq('모든 문장이 마침표로 끝나고 빈칸·치환자 없음', all.filter((x) => !/[가-힣]\.$/.test(x) || /\{|\s{2}|^\s|undefined/.test(x)).length, 0);
+  const TEN = ['비견', '겁재', '식신', '상관', '편재', '정재', '편관', '정관', '편인', '정인'];
+  eq('십성 문장이 제 십성 이름으로 시작', banks.every((b) => b.every((a, k) => a.every((x) => x.startsWith(TEN[k])))), true);
+  // 두 생일: 같은 십성·같은 합충이 걸렸을 때 문장까지 같은 비율
+  const names = ['큰딸', '작은딸', '아들', '딸', '첫째', '둘째', '아내', '남편', '엄마', '아빠', '지우', '서연', '하준', '도윤'];
+  const A = C.pillars({ y: 2007, m: 9, d: 14, timeKnown: false }), B = C.pillars({ y: 2006, m: 5, d: 11, timeKnown: false });
+  const det = (nm, PP, info) => C.detail(PP, info, `${C.profileSeed(nm, PP)}|more|${info.type}|${info.key}`);
+  let hcBoth = 0, hcSame = 0, lines = 0, lineSame = 0, usedHc = new Set(), usedTg = new Set();
+  for (let i = 0; i < 28; i++) { const dt = C.addDays(new Date(2026, 11, 1), i);
+    for (const type of ['day', 'week', 'month']) { const info = C.periodInfo(type, dt);
+      for (const na of names) for (const nb of names) { if (na === nb) continue; const a = det(na, A, info), b = det(nb, B, info);
+        if (a.hc.kind && a.hc.kind === b.hc.kind) { hcBoth++; if (a.general[3] === b.general[3]) hcSame++; }
+        if (a.hc.kind) usedHc.add(a.general[3]);
+        for (const k of ['wealthLines', 'loveLines', 'wishLines']) { lines++; if (a[k][1] === b[k][1]) lineSame++; usedTg.add(a[k][1]); }
+        lines++; if (a.general[1] === b.general[1]) lineSame++; usedTg.add(a.general[1]); } } }
+  console.log('    같은 합·충일 때 문장까지 같은 비율', (hcSame / hcBoth * 100).toFixed(1) + '%', `(${hcBoth}건)`, '십성 문장이 같은 비율', (lineSame / lines * 100).toFixed(1) + '%', '쓰인 합충 문장', usedHc.size, '쓰인 십성 문장', usedTg.size);
+  eq('같은 합·충이어도 문장이 같은 경우 30% 미만', hcSame / hcBoth < 0.3, true);
+  eq('십성 문장이 같은 경우 10% 미만', lineSame / lines < 0.1, true);
+  const wk = C.periodInfo('week', new Date(2026, 11, 14)); eq('이번 주(12/14~) 라벨', wk.label, '12/14 ~ 12/20');
 }
 { const PP = C.pillars({ y: 1975, m: 5, d: 20, timeKnown: true, hh: 9, mm: 30 });
   eq('조사: 화는', C.fortune(PP, C.periodInfo('week', new Date(2026, 11, 13))).lines[0], '이번 주는 화(火) 기운이 강합니다. 화는 열정과 확산의 기운입니다.');
