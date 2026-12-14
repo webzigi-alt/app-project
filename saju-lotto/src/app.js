@@ -350,7 +350,7 @@ function viewNum() {
   return `${pillarCard(r.P, p)}
   <div class="seg four" role="tablist">${['day', 'week', 'month', 'mine'].map((t) => `<button role="tab" aria-selected="${UI.period === t}" class="${UI.period === t ? 'on' : ''}" data-act="period" data-v="${t}">${TYPE_KO[t]}</button>`).join('')}</div>
   ${mine ? mineCards(p) : periodCards(p, today, r)}
-  <p class="disclaimer"><b>면책 조항</b> 본 앱이 제공하는 번호는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.</p>`;
+  <p class="disclaimer"><b>면책 조항</b> 본 앱이 제공하는 번호와 운세는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.</p>`;
 }
 
 /* ================= 내 로또 (구입한 로또) ================= */
@@ -466,6 +466,32 @@ function formHtml() {
     <div class="btns"><button type="button" class="btn" data-act="cancel">취소</button><button type="submit" class="btn primary">저장</button></div>
   </form></section>`;
 }
+// 앱 정보: 버전, 면책, 개인정보처리방침 요약, 문의처, 오픈소스
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+const POLICY_URL = 'https://github.com/webzigi-alt/app-project/blob/main/saju-lotto/docs/privacy-policy.md';
+const CONTACT = 'dongki76@naver.com';
+function aboutHtml() {
+  return `<div class="modal" role="dialog" aria-modal="true" aria-label="앱 정보"><div class="sheet about">
+    <h2>앱 정보</h2>
+    <p class="aline"><b>로또 명리학</b> <span class="muted">버전 ${esc(APP_VERSION)}</span></p>
+    <p class="muted">사주 데이터 기반 로또 행운번호 분석 앱입니다. 동행복권과 관계없는 비공식 앱이며, 복권을 판매하거나 구매를 대행하지 않습니다.</p>
+    <h3>면책 조항</h3>
+    <p class="muted">본 앱이 제공하는 번호와 운세는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다. 앱의 내용을 근거로 한 결정과 그 결과에 대한 책임은 이용자에게 있습니다.</p>
+    <h3>개인정보 처리</h3>
+    <p class="muted">입력하신 이름, 생년월일, 태어난 시간, 번호 기록, 등록한 로또는 이 기기에만 저장되며 개발자에게 전송되지 않습니다. 카메라는 로또 용지의 QR을 읽는 데만 쓰고 영상을 저장하거나 전송하지 않습니다. 당첨번호를 조회할 때는 동행복권 누리집에 회차 번호만 요청합니다. 광고와 이용 분석 도구는 넣지 않았습니다.</p>
+    <p class="muted"><a href="${POLICY_URL}" target="_blank" rel="noopener">개인정보처리방침 전문 보기</a></p>
+    <h3>문의</h3>
+    <p class="muted">개발자 권영진 · <a href="mailto:${CONTACT}">${CONTACT}</a></p>
+    <h3>오픈소스</h3>
+    <p class="muted">Capacitor (MIT), jsQR (Apache-2.0), korean-lunar-calendar (MIT), astronomy-engine (MIT, 절기 계산)</p>
+    <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button></div></div></div>`;
+}
+function wipeAll() {
+  Object.assign(S, { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile' });
+  try { localStorage.removeItem(LS); } catch (e) { /* 무시 */ }
+  if (NATIVE) nat('Preferences', 'remove', { key: LS }).catch(() => {});
+  Object.assign(UI, { tab: 'fam', period: 'day', form: null, modal: null, busyRound: null, delAsk: null, more: false });
+}
 function viewFam() {
   if (UI.form) return formHtml();
   const list = S.profiles.map((p) => {
@@ -481,7 +507,9 @@ function viewFam() {
   }).join('');
   return `${list || '<section class="card empty"><h2>등록된 프로필이 없습니다</h2><p class="muted">본인과 가족을 각각 등록할 수 있습니다.</p></section>'}
     <button class="btn primary block" data-act="new">프로필 추가</button>
-    <p class="disclaimer">입력한 생년월일은 ${UI.cloud === 'account' ? '이 기기와 내 Claude 계정의 비공개 저장 공간에만' : '이 기기에만'} 저장됩니다.</p>`;
+    <p class="disclaimer">입력한 생년월일은 ${UI.cloud === 'account' ? '이 기기와 내 Claude 계정의 비공개 저장 공간에만' : '이 기기에만'} 저장됩니다.</p>
+    <div class="famfoot">${UI.delAsk === 'all' ? `<p class="muted">프로필, 번호 기록, 등록한 로또, 저장된 당첨번호가 이 기기에서 모두 삭제되며 되돌릴 수 없습니다.</p><div class="btns"><button class="btn small" data-act="delno">취소</button><button class="btn small danger" data-act="wipeyes">모두 삭제</button></div>`
+      : `<button class="btn small" data-act="about">앱 정보 · 개인정보처리방침</button>${UI.cloud === 'account' ? '' : '<button class="btn small" data-act="wipe">모든 데이터 삭제</button>'}`}</div>`;
 }
 
 /* ================= 모달: 당첨번호 입력 ================= */
@@ -596,6 +624,7 @@ function modalHtml() {
     <p class="muted" id="scanmsg" role="status">용지의 QR을 네모 안에 맞춰 주세요.</p>
     <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button></div></div></div>`;
   if (m.kind === 'ticket') return ticketModalHtml(m);
+  if (m.kind === 'about') return aboutHtml();
   return `<div class="modal" role="dialog" aria-modal="true" aria-label="당첨번호 입력"><form class="sheet" id="mform" novalidate>
     <h2>당첨번호 입력</h2>
     ${m.msg ? `<p class="note warn">${esc(m.msg)}</p>` : ''}
@@ -718,6 +747,9 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'cancel') { UI.form = null; render(); }
   else if (a === 'del') { UI.delAsk = id; render(); }
   else if (a === 'delno') { UI.delAsk = null; render(); }
+  else if (a === 'about') { UI.modal = { kind: 'about' }; render(); }
+  else if (a === 'wipe') { UI.delAsk = 'all'; render(); }
+  else if (a === 'wipeyes') { wipeAll(); render(); window.scrollTo(0, 0); }
   else if (a === 'delyes') {
     S.profiles = S.profiles.filter((x) => x.id !== id);
     S.history = S.history.filter((h) => h.pid !== id);

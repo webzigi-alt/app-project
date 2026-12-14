@@ -51,7 +51,7 @@ with sync_playwright() as pw:
     assert len(dl)==1 and pg.inner_text('.bydow .lno')=='월' and pg.inner_text('.dcap').startswith('월요일 12/14'), dl
     assert pg.locator('.point .tile').count()==4
     pg.screenshot(path=SHOTS+'/a1-day.png',full_page=True)
-    assert pg.inner_text('.disclaimer')=='면책 조항 본 앱이 제공하는 번호는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.', pg.inner_text('.disclaimer')
+    assert pg.inner_text('.disclaimer')=='면책 조항 본 앱이 제공하는 번호와 운세는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다.', pg.inner_text('.disclaimer')
     assert '재미로 보는 번호' not in pg.inner_text('body') and '추첨)과 비교' in pg.inner_text('#view') and '오늘의 행운번호' in pg.inner_text('#view')
     # 이번 주 탭: 요일별 재물 기운 카드 (오늘·이번 달 탭에는 없음)
     assert pg.locator('.wealthweek').count()==0
@@ -307,7 +307,7 @@ with sync_playwright() as pw:
     frame=np.full((720,1280,3),200,np.uint8); q=cv2.QRCodeEncoder_create().encode(SAMPLE); q=cv2.copyMakeBorder(q,4,4,4,4,cv2.BORDER_CONSTANT,value=255)
     q=cv2.resize(q,None,fx=7,fy=7,interpolation=cv2.INTER_NEAREST); h,w=q.shape; frame[360-h//2:360-h//2+h,640-w//2:640-w//2+w]=q[:,:,None]
     jpg=cv2.imencode('.jpg',frame,[cv2.IMWRITE_JPEG_QUALITY,92])[1].tobytes(); open('/tmp/qr.mjpeg','wb').write(jpg*30)
-    NAT="""window.__nat=[];window.Capacitor={isNativePlatform:()=>true,nativePromise:async(p,m,o)=>{window.__nat.push(p+'.'+m);if(p!=='Preferences')throw new Error('no plugin');if(m==='get')return{value:window.__prefs||null};if(m==='set'){window.__prefs=o.value;return{}}}};"""
+    NAT="""window.__nat=[];window.Capacitor={isNativePlatform:()=>true,nativePromise:async(p,m,o)=>{window.__nat.push(p+'.'+m);if(p!=='Preferences')throw new Error('no plugin');if(m==='get')return{value:window.__prefs||null};if(m==='set'){window.__prefs=o.value;return{}}if(m==='remove'){window.__prefs=null;return{}}}};"""
     b=pw.chromium.launch(args=['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-video-capture=/tmp/qr.mjpeg'])
     def napp(seed=None):
         ctx=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,locale='ko-KR',timezone_id='Asia/Seoul',permissions=['camera'])
@@ -334,5 +334,16 @@ with sync_playwright() as pw:
     # 웹뷰 저장소가 비워진 경우: 앱 저장소에서 복구
     pr=napp(seed=prefs); pr.wait_for_selector('.pillars'); assert '나님의 사주' in pr.inner_text('#view')
     tab(pr,'내 로또'); assert pr.locator('.minelist .line').count()==3 and pr.evaluate(LS) is not None
+    # 앱 정보: 버전·면책·개인정보·문의처, 닫기 버튼 위치
+    pr.click('nav >> text=가족'); pr.click('[data-act=about]'); ab=pr.inner_text('.about')
+    for k in ['버전 1.0.0','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
+    assert pr.get_attribute('.about a[target=_blank]','href').endswith('/saju-lotto/docs/privacy-policy.md')
+    pr.evaluate("document.documentElement.style.setProperty('--safe-area-inset-bottom','48px')"); bb=pr.evaluate("document.querySelector('.about .btn').getBoundingClientRect().bottom"); assert bb<=pr.evaluate('innerHeight')-48+0.5, bb
+    pr.screenshot(path=SHOTS+'/g1-about.png'); pr.click('.about >> text=닫기'); assert pr.locator('.modal').count()==0
+    # 모든 데이터 삭제: 확인 단계, 취소, 삭제 후 기기 저장소까지 비워지는지
+    pr.click('[data-act=wipe]'); assert '되돌릴 수 없습니다' in pr.inner_text('.famfoot'); pr.click('.famfoot >> text=취소'); assert pr.locator('.prof').count()==1
+    pr.click('[data-act=wipe]'); pr.screenshot(path=SHOTS+'/g2-wipe.png'); pr.click('[data-act=wipeyes]')
+    assert pr.locator('.prof').count()==0 and '등록된 프로필이 없습니다' in pr.inner_text('#view') and pr.evaluate(LS) is None and pr.evaluate('window.__prefs') is None and 'Preferences.remove' in pr.evaluate('window.__nat')
+    pr.click('nav >> text=번호'); assert pr.locator('.ball').count()==0
     b.close()
 print('errors:',errs); sys.exit(1 if errs else 0)
