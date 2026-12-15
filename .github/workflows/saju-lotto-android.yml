@@ -41,6 +41,20 @@ jobs:
         run: npm test
       - name: Build web assets
         run: npm run build
+      # 아이폰 등 브라우저에서 쓰는 웹앱을 gh-pages 브랜치에 올린다 (GitHub Pages로 공개).
+      - name: Publish web app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/build_web.js
+          cd web
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "로또 명리학 웹앱 배포 (${GITHUB_SHA::7})"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          cd .. && rm -rf web/.git
       - name: Sync Android project
         run: npx cap sync android
       - name: Build APK

@@ -5,6 +5,7 @@
   "description": "로또 명리학 - 사주 데이터 기반 로또 행운번호분석 앱",
   "scripts": {
     "build": "node scripts/build.js",
+    "build:web": "node scripts/build.js && node scripts/build_web.js",
     "test": "esbuild tests/engine.test.mjs --bundle --platform=node --outfile=.tmp/engine.test.cjs --log-level=error && node .tmp/engine.test.cjs",
     "terms": "node scripts/gen_terms.js",
     "sync": "npm run build && cap sync android"
