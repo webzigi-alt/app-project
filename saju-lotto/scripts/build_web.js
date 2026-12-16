@@ -25,5 +25,7 @@ fs.writeFileSync(path.join(out, 'manifest.webmanifest'), JSON.stringify({
   start_url: './', scope: './', display: 'standalone', background_color: '#f2f5fa', theme_color: '#f2f5fa',
   icons: [{ src: 'icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icon-512.png', sizes: '512x512', type: 'image/png' }],
 }, null, 2));
+// 앱 소개·테스터 모집 페이지 등 정적 페이지(site/) → web/ (예: site/intro → /intro/)
+fs.cpSync(path.join(root, 'site'), out, { recursive: true });
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 console.log('built web/', fs.readdirSync(out).join(' '));
