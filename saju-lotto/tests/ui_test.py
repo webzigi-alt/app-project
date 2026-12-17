@@ -1,3 +1,4 @@
+import re
 import json, sys, datetime
 from playwright.sync_api import sync_playwright
 import os
@@ -67,10 +68,15 @@ with sync_playwright() as pw:
     def more_check(pp,label):
         assert pp.locator('.more').count()==1 and pp.inner_text('[data-act=more]')=='접기' and pp.get_attribute('[data-act=more]','aria-expanded')=='true'
         assert [e.inner_text() for e in pp.query_selector_all('.more h3')]==['총운','재물운','애정운','소망운']
-        nums=[int(e.inner_text()) for e in pp.query_selector_all('.vb em')]; tot=int(pp.inner_text('.gauge b'))
-        assert len(nums)==3 and all(30<=x<=98 for x in nums+[tot]) and [e.inner_text() for e in pp.query_selector_all('.vb small')]==['재물운','애정운','소망운'], nums
-        assert label+' 총점' in pp.inner_text('.gauge') and pp.locator('.more .ftext').count()>=9 and '일간의 힘이' in pp.inner_text('.more')
-        hs=[float(e.get_attribute('style').split(':')[1].rstrip('%')) for e in pp.query_selector_all('.vt i')]; assert hs==[float(x) for x in nums]
+        nums=[int(e.text_content()) for e in pp.query_selector_all('.radar .rv.x')]; tot=int(pp.text_content('.radar .rv.t'))
+        assert len(nums)==3 and all(30<=x<=98 for x in nums+[tot]) and [e.text_content() for e in pp.query_selector_all('.radar .rl.x')]==['재물운','애정운','소망운'], nums
+        assert pp.text_content('.radar .rl.t')==label+' 총점' and pp.get_attribute('.radar','aria-label')==f'{label} 총점 {tot}점, 재물운 {nums[0]}점, 애정운 {nums[1]}점, 소망운 {nums[2]}점'
+        assert pp.locator('.more .ftext').count()>=9 and '일간의 힘이' in pp.inner_text('.more')
+        # 레이더 꼭짓점 = 점수 (R=95, 중심 150)
+        d=pp.get_attribute('.rpoly','d'); got=[float(x) for x in re.findall(r'[\d.]+',d)]
+        want=[150,150-0.95*tot,150+0.95*nums[0],150,150,150+0.95*nums[1],150-0.95*nums[2],150]; assert len(got)==8 and all(abs(a-b)<=0.06 for a,b in zip(got,want)), (d,want)
+        ins=pp.inner_text('.rinsight'); parts=dict(zip(['재물운','애정운','소망운'],nums))
+        if max(nums)!=min(nums): assert f'{max(parts,key=parts.get)} {max(nums)}' in ins and f'{min(parts,key=parts.get)} {min(nums)}' in ins, ins
         assert '{' not in pp.inner_text('.more') and 'undefined' not in pp.inner_text('.more')
         return (tot,nums,pp.inner_text('.more'))
     pg.click('[data-act=more]'); m_day=more_check(pg,'오늘'); pg.screenshot(path=SHOTS+'/g1-more-day.png',full_page=True); nofit(pg,'more day')
@@ -176,7 +182,7 @@ with sync_playwright() as pw:
     assert '이번 주 추첨 결과' in p2.inner_text('.lastweek') and '5등 당첨' in p2.inner_text('.lastweek') and [e.inner_text() for e in p2.query_selector_all('.lastweek .rank')][2]=='5등'
     assert '12/21 ~ 12/27' in p2.inner_text('.preview') and p2.locator('.preview .wd').count()==5 and p2.locator('.preview .wd.best').count()==1 and p2.locator('.preview .ball').count()==0
     p2.screenshot(path=SHOTS+'/c2-sun.png',full_page=True); nofit(p2,'sun')
-    p2.click('[data-act=more]'); assert p2.locator('.more h3').count()==4 and '오늘 총점' in p2.inner_text('.gauge'); p2.click('[data-act=more]')   # 주말에도 더보기
+    p2.click('[data-act=more]'); assert p2.locator('.more h3').count()==4 and p2.get_attribute('.radar','aria-label').startswith('오늘 총점'); p2.click('[data-act=more]')   # 주말에도 더보기
     tab(p2,'이번 주'); assert '12/14 ~ 12/20' in p2.inner_text('#view') and balls(p2,'.bydow .line')==wk
     tab(p2,'이번 달'); md=[e.inner_text() for e in p2.query_selector_all('.mday')]; assert md[-1]=='18금' and len(md)==14, md
     assert [e.inner_text() for e in p2.query_selector_all('.mgroup >> nth=2 >> .rank')][2]=='5등'

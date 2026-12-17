@@ -300,16 +300,34 @@ function pillarCard(P, p) {
   </section>`;
 }
 
-// 더보기: 총점과 재물운·애정운·소망운
+// 더보기: 총점과 재물운·애정운·소망운 — 사방 레이더(위 총점, 오른쪽 재물, 아래 애정, 왼쪽 소망)
+function radarHtml(d, info) {
+  const R = 95, k = (v) => (R * v / 100);
+  const ty = (150 - k(d.total)).toFixed(1), rx = (150 + k(d.wealth)).toFixed(1);
+  const by = (150 + k(d.love)).toFixed(1), lx = (150 - k(d.wish)).toFixed(1);
+  const grid = [1, 0.75, 0.5, 0.25].map((t) => { const r = R * t; return `<path d="M150,${150 - r} L${150 + r},150 L150,${150 + r} L${150 - r},150 Z"/>`; }).join('');
+  const parts = [['재물운', d.wealth], ['애정운', d.love], ['소망운', d.wish]];
+  const best = parts.reduce((a, b) => (b[1] > a[1] ? b : a)), weak = parts.reduce((a, b) => (b[1] < a[1] ? b : a));
+  const label = `${TYPE_KO[info.type]} 총점`;
+  const aria = `${label} ${d.total}점, 재물운 ${d.wealth}점, 애정운 ${d.love}점, 소망운 ${d.wish}점`;
+  return `<div class="radar" role="img" aria-label="${aria}">
+      <svg viewBox="0 0 300 300" aria-hidden="true">
+        <g class="rgrid">${grid}<path d="M150,55 V245 M55,150 H245"/></g>
+        <path class="rpoly" d="M150,${ty} L${rx},150 L150,${by} L${lx},150 Z"/>
+        <circle class="rdot t" cx="150" cy="${ty}" r="5"/><circle class="rdot w" cx="${rx}" cy="150" r="5"/><circle class="rdot l" cx="150" cy="${by}" r="5"/><circle class="rdot s" cx="${lx}" cy="150" r="5"/>
+        <text class="rl t" x="150" y="26" text-anchor="middle">${label}</text><text class="rv t" x="150" y="45" text-anchor="middle">${d.total}</text>
+        <text class="rl x" x="253" y="145">재물운</text><text class="rv x" x="253" y="164">${d.wealth}</text>
+        <text class="rl x" x="150" y="266" text-anchor="middle">애정운</text><text class="rv x" x="150" y="285" text-anchor="middle">${d.love}</text>
+        <text class="rl x" x="47" y="145" text-anchor="end">소망운</text><text class="rv x" x="47" y="164" text-anchor="end">${d.wish}</text>
+      </svg>
+    </div>
+    <div class="rinsight">${best[1] === weak[1] ? '<div><span>세 기운이 고르게 균형을 이룹니다</span></div>'
+      : `<div><span>가장 강한 기운</span><b>${best[0]} ${best[1]}</b></div><div><span>보완할 기운</span><b>${weak[0]} ${weak[1]}</b></div>`}</div>`;
+}
 function moreHtml(d, info) {
-  const c = 2 * Math.PI * 42;
-  const bar = (name, v) => `<div class="vb"><span class="vt"><i style="height:${v}%"></i></span><em>${v}</em><small>${name}</small></div>`;
   const sec = (name, lines) => `<h3>${name}</h3>${lines.map((l) => `<p class="ftext">${esc(l)}</p>`).join('')}`;
   return `<div class="more">
-    <div class="scorerow">
-      <div class="gauge" role="img" aria-label="총점 ${d.total}점"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" class="g0"/><circle cx="50" cy="50" r="42" class="g1" stroke-dasharray="${(c * d.total / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/></svg><b>${d.total}</b><span>${TYPE_KO[info.type]} 총점</span></div>
-      <div class="vbars">${bar('재물운', d.wealth)}${bar('애정운', d.love)}${bar('소망운', d.wish)}</div>
-    </div>
+    ${radarHtml(d, info)}
     ${sec('총운', d.general)}${sec('재물운', d.wealthLines)}${sec('애정운', d.loveLines)}${sec('소망운', d.wishLines)}
   </div>`;
 }
