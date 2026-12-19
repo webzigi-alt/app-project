@@ -81,5 +81,10 @@ with sync_playwright() as pw:
     assert pg4.get_attribute('.sw','aria-checked')=='true' and pg4.locator('.bydow .ball.hot').count()==0 and '사주 번호 6개' in pg4.inner_text('.hotst.err')
     plain=balls(pg4,'.bydow .line'); mock(pg4,1256); pg4.click('[data-act=hotretry]'); pg4.wait_for_selector('.bydow .ball.hot'); assert balls(pg4,'.bydow .line')==nw and plain!=nw
     pg4.screenshot(path=SHOTS+'/h2-nextweek.png',full_page=True)
+    # 추첨이 끝난 뒤(일요일)에 켜기: 스위치는 켜지고 '다음 주부터 적용' 안내, 이번 주 번호는 그대로
+    pg5=newpage(b,'2026-12-27T01:00:00'); pg5.click('text=프로필 등록'); pg5.fill('[name=name]','나'); pg5.fill('[name=y]','1985'); pg5.fill('[name=m]','5'); pg5.fill('[name=d]','20'); pg5.fill('[name=hh]','9'); pg5.fill('[name=mm]','30'); pg5.click('button[type=submit]'); pg5.wait_for_selector('.pillars')
+    tab(pg5,'이번 주'); before=balls(pg5,'.bydow .line'); pg5.click('.sw'); pg5.wait_for_function("document.querySelector('.sw').getAttribute('aria-checked')==='true'")
+    assert '다음 주 번호부터 적용됩니다' in pg5.inner_text('.opt') and balls(pg5,'.bydow .line')==before and state(pg5)['hot']['on'] is True
+    pg5.click('.sw'); pg5.wait_for_function("document.querySelector('.sw').getAttribute('aria-checked')==='false'"); assert GUIDE_OFF in pg5.inner_text('.opt')
     assert not errs, errs
     print('HOT UI PASS')

@@ -749,6 +749,7 @@ async function toggleHot() {
   }
   S.hot.on = true; saveLocal();
   await applyHot();
+  render(); // 추첨이 끝난 주에는 applyHot이 바로 끝나므로 여기서 화면을 갱신
   // 처음 켤 때 불러오기에 실패하면 꺼진 상태로 되돌린다
   if (UI.hotErr && !S.hot.by[curRound()]) { S.hot.on = false; UI.hotErr = UI.hotErr.replace(' 그동안은 사주 번호 6개로 보여 드립니다.', ''); saveLocal(); render(); }
 }
