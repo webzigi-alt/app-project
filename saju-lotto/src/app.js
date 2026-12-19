@@ -341,7 +341,7 @@ function hotOption(hot, round) {
   else if (UI.hotErr) st = `<p class="hotst err">${esc(UI.hotErr)}</p>${on ? '<div class="btns"><button class="btn small" data-act="hotretry">다시 시도</button></div>' : ''}`;
   else if (hot) st = `<p class="hotst">최근 ${C.HOT_SPAN}회(제${hot.from}~${hot.to}회)에서 자주 나온 번호 ${hot.n.map((n, i) => `${ball(n, 'tiny hot')}<b>${hot.c[i]}회</b>`).join(' ')}</p><p class="hotst muted">보너스 번호는 세지 않았습니다. 자주 나온 번호라고 해서 당첨 확률이 높아지는 것은 아닙니다.</p>`;
   else if (on && drawn(round)) st = '<p class="hotst muted">이번 주 추첨이 끝나 다음 주 번호부터 적용됩니다.</p>';
-  return `<div class="opt"><div class="optrow"><div class="optt"><b>자주 나온 번호 2개 넣기</b><small>${on ? '자주 나온 번호 2개 + 사주 번호 4개로 보여 드립니다. 끄면 사주 번호 6개로 돌아갑니다.' : '자주 나오는 번호를 선택하시려면 옵션을 켜주세요'}</small></div>
+  return `<div class="opt"><div class="optrow"><div class="optt"><b>자주 나온 번호 2개 넣기</b><small>${on ? '자주 나온 번호 2개 + 사주 번호 4개로 보여 드립니다. 끄면 사주 번호 6개로 돌아갑니다.' : '1등 당첨에 자주 나오는 번호를 선택하시려면 옵션을 켜주세요'}</small></div>
     <button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="자주 나온 번호 2개 넣기" data-act="hot" ${UI.hotBusy ? 'disabled' : ''}><i></i></button></div>${st}</div>`;
 }
 function periodCards(p, today, r) {

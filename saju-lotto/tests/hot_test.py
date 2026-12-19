@@ -27,7 +27,7 @@ def newpage(b,when,store=None):
     pg.route('**/*dhlottery.co.kr/**',lambda r:r.abort())
     if store: pg.add_init_script("if(!localStorage.getItem('sajulotto.v1'))localStorage.setItem('sajulotto.v1',%s)"%json.dumps(store))
     pg.goto(URL); return pg
-GUIDE_OFF='자주 나오는 번호를 선택하시려면 옵션을 켜주세요'
+GUIDE_OFF='1등 당첨에 자주 나오는 번호를 선택하시려면 옵션을 켜주세요'
 with sync_playwright() as pw:
     b=pw.chromium.launch()
     pg=newpage(b,'2026-12-21T10:00:00')   # 월요일, 이번 주 추첨 = 제1256회(12/26)
