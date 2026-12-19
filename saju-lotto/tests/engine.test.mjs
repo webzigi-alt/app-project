@@ -196,5 +196,35 @@ eq('가중치 반영(화 비중 0.3 이상)', fire / tot > 0.3, true);
 const cnt = [0, 0, 0, 0, 0]; for (let x = 1; x <= 45; x++) cnt[C.numEl(x)]++;
 eq('오행별 번호 수', cnt, [9, 9, 9, 9, 9]);
 eq('범위 밖', C.pillars({ y: 1890, m: 1, d: 1 }), null);
+// ---- 자주 나온 번호 옵션 ----
+{
+  let good = true; const assert = { equal: (a, b) => { if (a !== b) good = false; }, deepEqual: (a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) good = false; }, ok: (v) => { if (!v) good = false; } };
+  const draws = {};
+  // 1151~1200회: 7은 50회 모두, 13은 30회, 21은 30회(13보다 최근까지), 나머지는 회차마다 다르게
+  for (let r = 1151; r <= 1200; r++) {
+    const base = [7, (r <= 1180 ? 13 : 30 + (r % 3)), (r > 1170 ? 21 : 36 + (r % 3)), 40 + (r % 2), 42 + (r % 2), 44 + (r % 2)];
+    draws[r] = { n: [...new Set(base)].sort((a, b) => a - b), b: 1 };
+    assert.equal(draws[r].n.length, 6, 'fixture ' + r);
+  }
+  const h = C.hotNumbers(draws, 1201);
+  assert.deepEqual(h.n, [7, 21]); // 13·21 동률(30회) → 더 최근에 나온 21
+  assert.deepEqual(h.c, [50, 30]);
+  assert.equal(h.from, 1151); assert.equal(h.to, 1200);
+  assert.equal(C.hotNumbers(draws, 1202), null); // 1201회 없음 → 계산하지 않음
+  delete draws[1175];
+  assert.equal(C.hotNumbers(draws, 1201), null);
+  // 고정 번호 2개 + 나머지 4개: 항상 6개, 중복 없음, 고정 번호 포함, 같은 입력이면 같은 결과
+  const w = [1, 2, 1, 1, 1];
+  for (let i = 0; i < 300; i++) {
+    const [l] = C.luckyLines('hot' + i, w, 1, [7, 21]);
+    assert.equal(l.length, 6); assert.equal(new Set(l).size, 6);
+    assert.ok(l.includes(7) && l.includes(21)); assert.ok(l.every((x) => x >= 1 && x <= 45));
+    assert.deepEqual(l, [...l].sort((a, b) => a - b));
+    assert.deepEqual(l, C.luckyLines('hot' + i, w, 1, [7, 21])[0]);
+  }
+  // 옵션을 쓰지 않으면 기존 결과와 완전히 같음
+  assert.deepEqual(C.luckyLines('same', w, 5), C.luckyLines('same', w, 5, []));
+  eq('자주 나온 번호 2개 + 사주 4개', good, true);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

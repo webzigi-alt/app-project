@@ -384,12 +384,13 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function pickLine(seedStr, w) {
+// fixed: 먼저 넣어 둘 번호(자주 나온 번호 옵션). 나머지 자리만 오행 비중으로 뽑는다
+function pickLine(seedStr, w, fixed = []) {
   const r = rng(hash(seedStr));
   const pool = [];
-  for (let n = 1; n <= 45; n++) pool.push({ n, w: w[numEl(n)] });
-  const out = [];
-  for (let i = 0; i < 6; i++) {
+  for (let n = 1; n <= 45; n++) if (!fixed.includes(n)) pool.push({ n, w: w[numEl(n)] });
+  const out = [...fixed];
+  for (let i = fixed.length; i < 6; i++) {
     const tot = pool.reduce((a, x) => a + x.w, 0);
     let x = r() * tot, j = 0;
     while (j < pool.length - 1 && x >= pool[j].w) { x -= pool[j].w; j++; }
@@ -399,16 +400,32 @@ function pickLine(seedStr, w) {
   return out.sort((a, b) => a - b);
 }
 // 같은 사람·같은 기간이면 항상 같은 5줄
-export function luckyLines(seedBase, w, count = 5) {
+export function luckyLines(seedBase, w, count = 5, fixed = []) {
   const lines = [], seen = new Set();
   for (let i = 0; i < count; i++) {
     for (let a = 0; a < 50; a++) {
-      const l = pickLine(`${seedBase}|${i}|${a}`, w);
+      const l = pickLine(`${seedBase}|${i}|${a}`, w, fixed);
       const k = l.join(',');
       if (!seen.has(k)) { seen.add(k); lines.push(l); break; }
     }
   }
   return lines;
+}
+// 자주 나온 번호: round 회 직전 span회(보너스 제외)에서 가장 많이 나온 k개.
+// 동률이면 더 최근에 나온 번호, 그다음 작은 번호 순. 필요한 회차가 하나라도 없으면 null
+export const HOT_SPAN = 50;
+export function hotNumbers(draws, round, span = HOT_SPAN, k = 2) {
+  const cnt = new Array(46).fill(0), last = new Array(46).fill(0);
+  for (let r = round - span; r < round; r++) {
+    const d = draws[r];
+    if (!d || !Array.isArray(d.n) || d.n.length !== 6) return null;
+    for (const n of d.n) { cnt[n]++; last[n] = r; }
+  }
+  const order = [];
+  for (let n = 1; n <= 45; n++) order.push(n);
+  order.sort((a, b) => cnt[b] - cnt[a] || last[b] - last[a] || a - b);
+  const n = order.slice(0, k);
+  return { n, c: n.map((x) => cnt[x]), from: round - span, to: round - 1 };
 }
 // 운 적합도(0~100): 그 줄의 번호들이 이번 운의 오행 비중과 얼마나 맞는지. 당첨 확률과는 무관
 export function lineFit(line, w) {

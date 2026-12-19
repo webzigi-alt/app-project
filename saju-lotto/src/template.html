@@ -48,6 +48,11 @@ i.e0{background:var(--e0)}i.e1{background:var(--e1)}i.e2{background:var(--e2)}i.
 .b1{background:#f7c531}.b2{background:#74c4ee}.b3{background:#f58477}.b4{background:#b9bcc2}.b5{background:#a9d255}
 .ball.miss{background:var(--soft);color:var(--muted);font-weight:400}.ball.hit{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}.ball.bonus{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}
 .ball.tiny{width:24px;height:24px;font-size:11px}
+.ball.hot{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}.ball.tiny.hot{box-shadow:0 0 0 1px var(--card),0 0 0 3px var(--acc);margin:0 4px 0 6px;vertical-align:middle}
+.opt{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.optrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.optt{min-width:0}.optt b{display:block;font-size:14px}.optt small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.sw{flex:none;width:52px;height:44px;padding:8px 0;border:0;background:none;cursor:pointer}.sw i{display:block;width:52px;height:28px;border-radius:14px;background:#8a94a6;position:relative;transition:background .15s}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}.sw.on i{background:var(--acc)}.sw.on i::after{left:27px}.sw:disabled{opacity:.5}
+.hotst{font-size:13px;margin:10px 0 0}.hotst b{font-weight:700}.hotst.muted{font-size:12px;margin-top:6px}.hotst.err{color:var(--e1)}.opt .btns{margin-top:8px}
+@media (prefers-reduced-motion:reduce){.sw i,.sw i::after{transition:none}}
 .rank{margin-left:auto;font-size:13px;color:var(--muted);min-width:34px;text-align:right}.rank.win{color:var(--acc-ink);background:var(--acc);border-radius:8px;padding:2px 8px;font-weight:700;text-align:center}
 .wrow{display:grid;grid-template-columns:repeat(5,26px) 1fr;gap:8px;align-items:end;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
 .wcol{display:flex;flex-direction:column;align-items:center;gap:3px}.wbar{height:44px;width:14px;background:var(--soft);border-radius:4px;display:flex;align-items:flex-end;overflow:hidden}.wbar i{display:block;width:100%;border-radius:4px}

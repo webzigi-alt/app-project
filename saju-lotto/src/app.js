@@ -3,8 +3,8 @@ import * as C from './core.js';
 
 /* ================= 상태·저장 ================= */
 const LS = 'sajulotto.v1';
-const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile' };
-const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false };
+const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} } };
+const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0 };
 
 // 안드로이드 앱(Capacitor)에서 실행 중인지
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -12,7 +12,7 @@ const nat = (plugin, method, opts) => window.Capacitor.nativePromise(plugin, met
 const CAN_SCAN = NATIVE && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
 function applyLoaded(j) {
-  if (j) Object.assign(S, { profiles: j.profiles || [], deleted: j.deleted || [], activeId: j.activeId || null, draws: j.draws || {}, history: j.history || [], tickets: j.tickets || [], tdel: j.tdel || [], tmode: j.tmode === 'shared' ? 'shared' : 'profile' });
+  if (j) Object.assign(S, { profiles: j.profiles || [], deleted: j.deleted || [], activeId: j.activeId || null, draws: j.draws || {}, history: j.history || [], tickets: j.tickets || [], tdel: j.tdel || [], tmode: j.tmode === 'shared' ? 'shared' : 'profile', hot: { on: !!(j.hot && j.hot.on), by: (j.hot && j.hot.by) || {} } });
 }
 function loadLocal() {
   try { applyLoaded(JSON.parse(localStorage.getItem(LS) || 'null')); } catch (e) { /* 저장소 없음 */ }
@@ -145,23 +145,25 @@ function compute(p, type, today) {
     const wd = today.getDay();
     if (wd === 0 || wd === 6) return { P, info, f, lines: [], days: [], weekend: true };
     const w = compute(p, 'week', today);
-    return { P, info, f, lines: [w.lines[wd - 1]], days: [w.days[wd - 1]], skip: 0 };
+    return { P, info, f, lines: [w.lines[wd - 1]], days: [w.days[wd - 1]], skip: 0, hot: w.hot };
   }
   // 이번 주(월~일): 월~금 각 요일의 일진으로 1줄씩
   const seed = `${C.profileSeed(p.name, P)}|${type}|${info.key}`;
   const sat = C.weekSat(today), lines = [], days = [], seen = new Set();
+  // 자주 나온 번호 옵션이 적용된 주: 그 2개를 먼저 넣고 나머지 4개만 사주(오행 비중)로 뽑는다
+  const hot = S.hot.by[C.roundOfSaturday(sat)] || null, fixed = hot ? hot.n : [];
   let skip = 0;
   for (let i = 0; i < 5; i++) {
     const dt = C.addDays(sat, i - 5), di = C.periodInfo('day', dt), df = C.fortune(P, di);
     for (let a = 0; a < 50; a++) {
-      const l = C.luckyLines(`${seed}|d${i}|${a}`, df.w, 1)[0];
+      const l = C.luckyLines(`${seed}|d${i}|${a}`, df.w, 1, fixed)[0];
       if (!seen.has(l.join(','))) { seen.add(l.join(',')); lines.push(l); break; }
     }
     const x = C.ymd(dt);
     if (p.since && C.keyOf(x) < p.since) skip = i + 1; // 표시 시작일(첫 달 1일) 전 날짜는 제외
     days.push({ dow: DOW[i], md: `${x.m}/${x.d}`, p: di.parts[0].p, dom: df.dom, rel: df.rel, ws: C.wealthScore(P, di) });
   }
-  return { P, info, f, lines, days, skip };
+  return { P, info, f, lines, days, skip, hot };
 }
 // 표시 시작일이 든 주부터 이번 주까지의 요일별 번호를 기록으로 남김 (지난 날짜도 같은 규칙으로 계산)
 function record(p, today) {
@@ -331,8 +333,19 @@ function moreHtml(d, info) {
     ${sec('총운', d.general)}${sec('재물운', d.wealthLines)}${sec('애정운', d.loveLines)}${sec('소망운', d.wishLines)}
   </div>`;
 }
+// 옵션: 자주 나온 번호 2개 + 사주 번호 4개 (기본은 꺼짐 = 사주 번호 6개)
+function hotOption(hot, round) {
+  const on = S.hot.on;
+  let st = '';
+  if (UI.hotBusy) st = `<p class="hotst muted">최근 ${C.HOT_SPAN}회 당첨번호를 불러오는 중…</p>`;
+  else if (UI.hotErr) st = `<p class="hotst err">${esc(UI.hotErr)}</p>${on ? '<div class="btns"><button class="btn small" data-act="hotretry">다시 시도</button></div>' : ''}`;
+  else if (hot) st = `<p class="hotst">최근 ${C.HOT_SPAN}회(제${hot.from}~${hot.to}회)에서 자주 나온 번호 ${hot.n.map((n, i) => `${ball(n, 'tiny hot')}<b>${hot.c[i]}회</b>`).join(' ')}</p><p class="hotst muted">보너스 번호는 세지 않았습니다. 자주 나온 번호라고 해서 당첨 확률이 높아지는 것은 아닙니다.</p>`;
+  else if (on && drawn(round)) st = '<p class="hotst muted">이번 주 추첨이 끝나 다음 주 번호부터 적용됩니다.</p>';
+  return `<div class="opt"><div class="optrow"><div class="optt"><b>자주 나온 번호 2개 넣기</b><small>${on ? '자주 나온 번호 2개 + 사주 번호 4개로 보여 드립니다. 끄면 사주 번호 6개로 돌아갑니다.' : '자주 나오는 번호를 선택하시려면 옵션을 켜주세요'}</small></div>
+    <button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="자주 나온 번호 2개 넣기" data-act="hot" ${UI.hotBusy ? 'disabled' : ''}><i></i></button></div>${st}</div>`;
+}
 function periodCards(p, today, r) {
-  const { info, f, lines, days, weekend, skip } = r;
+  const { info, f, lines, days, weekend, skip, hot } = r;
   const isDay = info.type === 'day';
   const rounds = C.targetRounds(info.type, info.key);
   const bt = isDay || info.type === 'week' ? boughtSet(p, rounds[0]) : new Set();
@@ -346,8 +359,9 @@ function periodCards(p, today, r) {
   ${info.type === 'month' ? monthCard(p, today) : weekend ? `<section class="card weekend"><div class="card-h"><h2>오늘의 행운번호</h2></div>
     <p class="ftext">토요일과 일요일에는 번호를 뽑지 않습니다. 월~금 요일별 번호는 <button class="link big" data-act="period" data-v="week">이번 주</button> 탭에서 볼 수 있습니다.</p></section>${today.getDay() === 6 ? drawDayCard(p, today) : sundayCards(p, today)}` : `<section class="card">
     <div class="card-h"><h2>${isDay ? '오늘의 행운번호' : '이번 주 행운번호'}</h2><span class="muted">${roundLabel(rounds[0])}과 비교</span></div>
-    ${skip >= 5 ? '<p class="ftext">이번 주에 표시할 번호가 없습니다. 월요일이 되면 새 주 번호가 나옵니다.</p>' : `<div class="lines bydow">${lines.map((l, i) => (i < skip ? '' : `<div class="dcap"><b>${days[i].dow}요일</b> ${days[i].md} · <span class="hj">${C.gz(days[i].p)}</span> ${C.gzKo(days[i].p)} · <span class="e${days[i].dom}t">${C.EL_KO[days[i].dom]} 강함</span> · ${days[i].rel}</div><div class="line"><span class="lno">${days[i].dow}</span>${l.map((n) => ball(n)).join('')}${bt.has(l.join(',')) ? '<span class="bought">구입</span>' : ''}</div>`)).join('')}</div>
+    ${skip >= 5 ? '<p class="ftext">이번 주에 표시할 번호가 없습니다. 월요일이 되면 새 주 번호가 나옵니다.</p>' : `<div class="lines bydow">${lines.map((l, i) => (i < skip ? '' : `<div class="dcap"><b>${days[i].dow}요일</b> ${days[i].md} · <span class="hj">${C.gz(days[i].p)}</span> ${C.gzKo(days[i].p)} · <span class="e${days[i].dom}t">${C.EL_KO[days[i].dom]} 강함</span> · ${days[i].rel}</div><div class="line"><span class="lno">${days[i].dow}</span>${l.map((n) => ball(n, hot && hot.n.includes(n) ? 'hot' : '')).join('')}${bt.has(l.join(',')) ? '<span class="bought">구입</span>' : ''}</div>`)).join('')}</div>
     <p class="muted dnote">${isDay ? '오늘 일진의 오행을 반영한 1줄입니다. 이번 주 탭의 같은 요일 줄과 같은 번호입니다.' : '월~금 요일마다 그날 일진의 오행을 반영해 1줄씩 뽑았습니다.'} 끝자리 3·8은 목, 2·7은 화, 5·0은 토, 4·9는 금, 1·6은 수로 봅니다.</p>`}
+    ${hotOption(hot, rounds[0])}
   </section>${isDay ? pointCard(f) : `<section class="card wealthweek"><div class="card-h"><h2>이번 주 재물 기운</h2><span class="muted">${esc(info.label)}</span></div>
     ${wealthDays(days, '이번 주')}
     <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 본 참고·오락용 정보입니다.</p></section>`}`}
@@ -505,10 +519,10 @@ function aboutHtml() {
     <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button></div></div></div>`;
 }
 function wipeAll() {
-  Object.assign(S, { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile' });
+  Object.assign(S, { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} } });
   try { localStorage.removeItem(LS); } catch (e) { /* 무시 */ }
   if (NATIVE) nat('Preferences', 'remove', { key: LS }).catch(() => {});
-  Object.assign(UI, { tab: 'fam', period: 'day', form: null, modal: null, busyRound: null, delAsk: null, more: false });
+  Object.assign(UI, { tab: 'fam', period: 'day', form: null, modal: null, busyRound: null, delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0 });
 }
 function viewFam() {
   if (UI.form) return formHtml();
@@ -659,7 +673,7 @@ function openManual(r, msg) {
   UI.modal = { r: r || '', n: d ? [...d.n] : ['', '', '', '', '', ''], b: d ? d.b : '', msg: msg || '', err: '' };
   render();
 }
-async function autoFetch(r) {
+async function autoFetch(r, need = true) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 6000);
   try {
@@ -673,9 +687,75 @@ async function autoFetch(r) {
       const b = Number(x.bnsWnNo), ep = Number(x.ltEpsd);
       if (Number.isInteger(ep) && ep >= 1 && validDraw(n, b)) out[ep] = { n, b };
     }
-    if (!out[r]) throw new Error('no data');
+    if (need && !out[r]) throw new Error('no data');
     return out;
   } finally { clearTimeout(timer); }
+}
+/* ---------- 자주 나온 번호 옵션 ---------- */
+const curRound = () => C.roundOfSaturday(C.weekSat(new Date()));
+// round 회 직전 50회 당첨번호 중 기기에 없는 회차를 받아 온다 (응답에 함께 오는 주변 회차를 활용)
+async function loadRecent(round) {
+  const missing = () => { for (let r = round - 1; r >= round - C.HOT_SPAN; r--) if (!S.draws[r]) return r; return 0; };
+  const merge = (o) => { for (const k of Object.keys(o)) if (!S.draws[k]) S.draws[k] = o[k]; };
+  let up = 0, got = false;
+  for (let i = 0; i < 60; i++) {
+    const top = missing();
+    if (!top) break;
+    const c = Math.max(1, top - up);
+    let out = await autoFetch(c, false);
+    if (!out[top] && c !== top) { up = 0; out = await autoFetch(top, false); }
+    if (!out[top]) throw new Error('no data');
+    const ks = Object.keys(out).map(Number);
+    up = c === top ? Math.max(0, Math.max(...ks) - top) : Math.min(up, Math.max(0, Math.max(...ks) - c));
+    merge(out); got = true;
+  }
+  if (got) save('draws');
+  if (missing()) throw new Error('incomplete');
+}
+// 추첨 전 주간 기록은 지우고 다시 뽑게 한다 (추첨이 끝난 기록은 그대로)
+function redrawOpenWeeks() {
+  S.history = S.history.filter((h) => !(h.type === 'week' && !C.targetRounds('week', h.key).some(drawn)));
+  save('history');
+}
+// 이번 주(추첨 전)에 옵션 적용. 추첨이 끝났으면 다음 주부터
+async function applyHot() {
+  const r = curRound();
+  if (S.hot.by[r] || drawn(r)) return;
+  UI.hotBusy = true; UI.hotErr = ''; UI.hotTried = r; render();
+  try {
+    await loadRecent(r);
+    const h = C.hotNumbers(S.draws, r);
+    if (!h) throw new Error('incomplete');
+    if (S.hot.on && !drawn(r)) {
+      S.hot.by[r] = h;
+      const ks = Object.keys(S.hot.by).map(Number).sort((a, b) => a - b);
+      for (const k of ks.slice(0, -130)) delete S.hot.by[k];
+      redrawOpenWeeks();
+    }
+  } catch (e) {
+    UI.hotErr = `최근 ${C.HOT_SPAN}회 당첨번호를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요. 그동안은 사주 번호 6개로 보여 드립니다.`;
+  }
+  UI.hotBusy = false; saveLocal(); render();
+}
+async function toggleHot() {
+  if (UI.hotBusy) return;
+  UI.hotErr = '';
+  if (S.hot.on) {
+    S.hot.on = false;
+    const r = curRound();
+    if (S.hot.by[r] && !drawn(r)) { delete S.hot.by[r]; redrawOpenWeeks(); }
+    saveLocal(); render();
+    return;
+  }
+  S.hot.on = true; saveLocal();
+  await applyHot();
+  // 처음 켤 때 불러오기에 실패하면 꺼진 상태로 되돌린다
+  if (UI.hotErr && !S.hot.by[curRound()]) { S.hot.on = false; UI.hotErr = UI.hotErr.replace(' 그동안은 사주 번호 6개로 보여 드립니다.', ''); saveLocal(); render(); }
+}
+// 옵션이 켜진 채 새 주가 되면 한 번 자동으로 적용
+function autoHot() {
+  const r = curRound();
+  if (S.hot.on && !S.hot.by[r] && !drawn(r) && !UI.hotBusy && UI.hotTried !== r && S.profiles.length) applyHot();
 }
 function validDraw(n, b) {
   const ok = (x) => Number.isInteger(x) && x >= 1 && x <= 45;
@@ -754,6 +834,8 @@ document.addEventListener('click', async (ev) => {
   if (a === 'tab') { UI.tab = t.dataset.v; UI.form = null; UI.delAsk = null; render(); window.scrollTo(0, 0); }
   else if (a === 'period') { UI.period = t.dataset.v; render(); }
   else if (a === 'more') { UI.more = !UI.more; render(); }
+  else if (a === 'hot') toggleHot();
+  else if (a === 'hotretry') applyHot();
   else if (a === 'use') { S.activeId = id; save('profiles'); if (UI.tab === 'fam') UI.tab = 'num'; render(); }
   else if (a === 'new') { UI.tab = 'fam'; UI.form = blankForm(); render(); window.scrollTo(0, 0); }
   else if (a === 'edit') {
@@ -844,10 +926,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && scan) { stopScan(); UI.modal = null; render(); }
   const k = C.keyOf(C.ymd(new Date()));
   if (!document.hidden && k !== lastDay) { lastDay = k; if (!UI.form && !UI.modal) render(); }
+  if (!document.hidden) autoHot();
 });
 
 loadLocal();
 if (!S.profiles.some((p) => p.id === S.activeId)) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
 render();
-restoreNative();
+restoreNative().then(autoHot);
 initCloud();
