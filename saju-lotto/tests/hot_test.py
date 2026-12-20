@@ -46,9 +46,9 @@ with sync_playwright() as pw:
     assert len(on)==5 and all(len(l)==6 and len(set(l))==6 and 7 in l and 21 in l and l==sorted(l) for l in on), on
     assert len({tuple(l) for l in on})==5 and on!=base
     assert [[int(x.inner_text()) for x in l.query_selector_all('.ball.hot')] for l in pg.query_selector_all('.bydow .line')]==[[7,21]]*5
-    assert st['hot']['on'] is True and st['hot']['by']['1256']=={'n':[21,7] if False else st['hot']['by']['1256']['n'],'c':[50,50],'from':1206,'to':1255} and sorted(st['hot']['by']['1256']['n'])==[7,21]
-    assert all(str(r) in st['draws'] for r in range(1206,1256)) and len(calls)<=12, calls
-    cap=pg.inner_text('.opt'); assert '최근 50회(제1206~1255회)' in cap and cap.count('50회')>=3 and '당첨 확률이 높아지는 것은 아닙니다' in cap and '사주 번호 4개' in cap and GUIDE_OFF not in cap
+    assert st['hot']['on'] is True and st['hot']['by']['1256']=={'n':[21,7] if False else st['hot']['by']['1256']['n'],'c':[52,52],'from':1204,'to':1255} and sorted(st['hot']['by']['1256']['n'])==[7,21]
+    assert all(str(r) in st['draws'] for r in range(1204,1256)) and len(calls)<=12, calls
+    cap=pg.inner_text('.opt'); assert '최근 52회(제1204~1255회)' in cap and cap.count('52회')>=3 and '당첨 확률이 높아지는 것은 아닙니다' in cap and '사주 번호 4개' in cap and GUIDE_OFF not in cap
     assert pg.get_attribute('.sw','aria-checked')=='true'
     hw=[h for h in st['history'] if h['type']=='week' and h['key']=='2026-12-26']; assert len(hw)==1 and hw[0]['lines']==on
     assert pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth'); pg.screenshot(path=SHOTS+'/h1-on-week.png',full_page=True)
@@ -74,7 +74,7 @@ with sync_playwright() as pw:
     pg3=newpage(b,'2026-12-28T10:00:00'); mock(pg3,1256); calls.clear()
     pg3.evaluate("s=>localStorage.setItem('sajulotto.v1',s)",store); pg3.reload(); pg3.wait_for_selector('.bydow .ball.hot'); tab(pg3,'이번 주')
     nw=balls(pg3,'.bydow .line'); st3=state(pg3)
-    assert all(7 in l and 21 in l for l in nw) and nw!=on and '제1207~1256회' in pg3.inner_text('.opt') and calls and len(calls)<=2, calls
+    assert all(7 in l and 21 in l for l in nw) and nw!=on and '제1205~1256회' in pg3.inner_text('.opt') and calls and len(calls)<=2, calls
     assert [h for h in st3['history'] if h['pid']==pid and h['key']=='2026-12-26'][0]['lines']==on and [h for h in st3['history'] if h['pid']==pid and h['key']=='2027-01-02'][0]['lines']==nw
     # 새 주에 불러오기 실패: 켜진 상태 유지 + 다시 시도, 그동안 사주 6개
     pg4=newpage(b,'2026-12-28T10:00:00',store); pg4.wait_for_selector('.hotst.err'); tab(pg4,'이번 주')
@@ -86,5 +86,8 @@ with sync_playwright() as pw:
     tab(pg5,'이번 주'); before=balls(pg5,'.bydow .line'); pg5.click('.sw'); pg5.wait_for_function("document.querySelector('.sw').getAttribute('aria-checked')==='true'")
     assert '다음 주 번호부터 적용됩니다' in pg5.inner_text('.opt') and balls(pg5,'.bydow .line')==before and state(pg5)['hot']['on'] is True
     pg5.click('.sw'); pg5.wait_for_function("document.querySelector('.sw').getAttribute('aria-checked')==='false'"); assert GUIDE_OFF in pg5.inner_text('.opt')
+    st6=json.loads(store); st6['hot']['by']['1256'].update({'from':1206,'to':1255,'c':[50,50]})
+    pg6=newpage(b,'2026-12-22T10:00:00'); mock(pg6,1255); pg6.evaluate("s=>localStorage.setItem('sajulotto.v1',s)",json.dumps(st6)); pg6.reload(); pg6.wait_for_selector('.pillars')
+    pg6.wait_for_function("(JSON.parse(localStorage.getItem('sajulotto.v1')).hot.by['1256']||{}).from===1204"); tab(pg6,'이번 주'); assert '최근 52회(제1204~1255회)' in pg6.inner_text('.opt')
     assert not errs, errs
     print('HOT UI PASS')

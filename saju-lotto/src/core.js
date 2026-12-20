@@ -413,7 +413,7 @@ export function luckyLines(seedBase, w, count = 5, fixed = []) {
 }
 // 자주 나온 번호: round 회 직전 span회(보너스 제외)에서 가장 많이 나온 k개.
 // 동률이면 더 최근에 나온 번호, 그다음 작은 번호 순. 필요한 회차가 하나라도 없으면 null
-export const HOT_SPAN = 50;
+export const HOT_SPAN = 52; // 최근 52회(약 1년). 동행복권 통계의 '최근 52주'와 같은 범위
 export function hotNumbers(draws, round, span = HOT_SPAN, k = 2) {
   const cnt = new Array(46).fill(0), last = new Array(46).fill(0);
   for (let r = round - span; r < round; r++) {

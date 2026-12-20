@@ -756,6 +756,9 @@ async function toggleHot() {
 // 옵션이 켜진 채 새 주가 되면 한 번 자동으로 적용
 function autoHot() {
   const r = curRound();
+  // 집계 범위가 바뀌기 전에 계산해 둔 이번 주(추첨 전) 값은 버리고 다시 계산
+  const h = S.hot.by[r];
+  if (h && !drawn(r) && h.to - h.from + 1 !== C.HOT_SPAN) { delete S.hot.by[r]; redrawOpenWeeks(); saveLocal(); UI.hotTried = 0; if (!S.hot.on) render(); }
   if (S.hot.on && !S.hot.by[r] && !drawn(r) && !UI.hotBusy && UI.hotTried !== r && S.profiles.length) applyHot();
 }
 function validDraw(n, b) {

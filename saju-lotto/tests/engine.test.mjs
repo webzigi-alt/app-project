@@ -206,13 +206,13 @@ eq('범위 밖', C.pillars({ y: 1890, m: 1, d: 1 }), null);
     draws[r] = { n: [...new Set(base)].sort((a, b) => a - b), b: 1 };
     assert.equal(draws[r].n.length, 6, 'fixture ' + r);
   }
-  const h = C.hotNumbers(draws, 1201);
+  const h = C.hotNumbers(draws, 1201, 50);
   assert.deepEqual(h.n, [7, 21]); // 13·21 동률(30회) → 더 최근에 나온 21
   assert.deepEqual(h.c, [50, 30]);
   assert.equal(h.from, 1151); assert.equal(h.to, 1200);
-  assert.equal(C.hotNumbers(draws, 1202), null); // 1201회 없음 → 계산하지 않음
+  assert.equal(C.hotNumbers(draws, 1202, 50), null); // 1201회 없음 → 계산하지 않음
   delete draws[1175];
-  assert.equal(C.hotNumbers(draws, 1201), null);
+  assert.equal(C.hotNumbers(draws, 1201, 50), null);
   // 고정 번호 2개 + 나머지 4개: 항상 6개, 중복 없음, 고정 번호 포함, 같은 입력이면 같은 결과
   const w = [1, 2, 1, 1, 1];
   for (let i = 0; i < 300; i++) {
@@ -224,6 +224,7 @@ eq('범위 밖', C.pillars({ y: 1890, m: 1, d: 1 }), null);
   }
   // 옵션을 쓰지 않으면 기존 결과와 완전히 같음
   assert.deepEqual(C.luckyLines('same', w, 5), C.luckyLines('same', w, 5, []));
+  assert.equal(C.HOT_SPAN, 52);
   eq('자주 나온 번호 2개 + 사주 4개', good, true);
 }
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
