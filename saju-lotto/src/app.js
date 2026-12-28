@@ -3,8 +3,9 @@ import * as C from './core.js';
 
 /* ================= 상태·저장 ================= */
 const LS = 'sajulotto.v1';
-const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} } };
-const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0 };
+const ALARM0 = { on: false, pid: null, h: 8, m: 0 }; // 행운이 강한 날 알림 (기본 꺼짐)
+const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} }, cview: 'lucky', alarm: { ...ALARM0 } };
+const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0, alarmBusy: false, alarmErr: '' };
 
 // 안드로이드 앱(Capacitor)에서 실행 중인지
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -12,7 +13,7 @@ const nat = (plugin, method, opts) => window.Capacitor.nativePromise(plugin, met
 const CAN_SCAN = NATIVE && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
 
 function applyLoaded(j) {
-  if (j) Object.assign(S, { profiles: j.profiles || [], deleted: j.deleted || [], activeId: j.activeId || null, draws: j.draws || {}, history: j.history || [], tickets: j.tickets || [], tdel: j.tdel || [], tmode: j.tmode === 'shared' ? 'shared' : 'profile', hot: { on: !!(j.hot && j.hot.on), by: (j.hot && j.hot.by) || {} } });
+  if (j) Object.assign(S, { profiles: j.profiles || [], deleted: j.deleted || [], activeId: j.activeId || null, draws: j.draws || {}, history: j.history || [], tickets: j.tickets || [], tdel: j.tdel || [], tmode: j.tmode === 'shared' ? 'shared' : 'profile', hot: { on: !!(j.hot && j.hot.on), by: (j.hot && j.hot.by) || {} }, cview: j.cview === 'mine' ? 'mine' : 'lucky', alarm: { ...ALARM0, ...(j.alarm || {}) } });
 }
 function loadLocal() {
   try { applyLoaded(JSON.parse(localStorage.getItem(LS) || 'null')); } catch (e) { /* 저장소 없음 */ }
@@ -252,10 +253,15 @@ function sundayCards(p, today) {
     ${wealthDays(w.days, '다음 주')}
     <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 봤습니다. 번호는 월요일부터 이번 주 탭에 표시됩니다.</p></section>`;
 }
-// 월~금 요일별 기운과 재물 기운이 가장 강한 날
-function wealthDays(days, when) {
+// 재물 기운이 가장 강한 요일의 위치 (화면과 알림이 같은 기준을 쓴다)
+function bestDay(days) {
   let bi = 0;
   days.forEach((x, i) => { if (x.ws > days[bi].ws + 1e-9) bi = i; });
+  return bi;
+}
+// 월~금 요일별 기운과 재물 기운이 가장 강한 날
+function wealthDays(days, when) {
+  const bi = bestDay(days);
   const b = days[bi];
   return `<div class="week5">${days.map((x, i) => `<div class="wd ${i === bi ? 'best' : ''}"><b>${x.dow}</b><span>${x.md}</span><em class="e${x.dom}t">${C.EL_KO[x.dom]}</em><small>${x.rel}</small></div>`).join('')}</div>
     <p class="ftext">${when}는 <b>${b.dow}요일(${b.md})</b>에 재물 기운이 가장 강합니다. ${C.gz(b.p)}일로 ${C.EL_KO[b.dom]} 기운이 강한 날입니다.</p>`;
@@ -364,8 +370,91 @@ function periodCards(p, today, r) {
     ${hotOption(hot, rounds[0])}
   </section>${isDay ? pointCard(f) : `<section class="card wealthweek"><div class="card-h"><h2>이번 주 재물 기운</h2><span class="muted">${esc(info.label)}</span></div>
     ${wealthDays(days, '이번 주')}
-    <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 본 참고·오락용 정보입니다.</p></section>`}`}
+    <p class="muted tnote">재물 기운은 일간 기준 재성과 식상의 비중으로 본 참고·오락용 정보입니다.</p>${alarmOption(p)}</section>`}`}
 `;
+}
+/* ---------- 행운이 강한 날 알림 (안드로이드 앱 전용, 기기 안에서만 예약) ---------- */
+const ALARM_WEEKS = 8, ALARM_CH = 'luckyday';
+const hmText = (h, m) => `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(m)}`;
+const alarmProfile = () => S.profiles.find((x) => x.id === S.alarm.pid) || null;
+// 앞으로 8주 동안의 알림 시각: 주마다 재물 기운이 가장 강한 날 하루
+function alarmTimes(p, now) {
+  const out = [];
+  for (let k = 0; k <= ALARM_WEEKS && out.length < ALARM_WEEKS; k++) {
+    const sat = C.addDays(C.weekSat(now), 7 * k), w = compute(p, 'week', sat);
+    if (!w) break;
+    const d = C.addDays(sat, bestDay(w.days) - 5);
+    const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), S.alarm.h, S.alarm.m);
+    if (at > now) out.push(at);
+  }
+  return out;
+}
+// 날짜로 알림 번호를 정한다 (같은 날은 항상 같은 번호라 겹쳐 예약되지 않음)
+const alarmId = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+let alarmJob = Promise.resolve();
+// 저장된 설정대로 예약을 다시 맞춘다. changed: 사용자가 설정을 바꾼 경우 오늘 예약도 새로 잡는다
+function syncAlarm(changed = true) {
+  if (!NATIVE) return alarmJob;
+  alarmJob = alarmJob.then(async () => {
+    const now = new Date(), p = S.alarm.on ? alarmProfile() : null;
+    if (S.alarm.on && !p) { S.alarm = { ...S.alarm, on: false, pid: null }; saveLocal(); }
+    let ok = !!p;
+    if (p) {
+      const perm = await nat('LocalNotifications', 'checkPermissions');
+      ok = perm.display === 'granted';
+      UI.alarmErr = ok ? '' : ALARM_DENIED;
+    }
+    const times = ok ? alarmTimes(p, now) : [], keep = new Set(times.map(alarmId));
+    const old = ((await nat('LocalNotifications', 'getPending')).notifications || []).map((n) => n.id);
+    // 시간이 됐지만 절전 때문에 아직 울리지 않은 오늘 알림은 그대로 둔다
+    const drop = old.filter((id) => !keep.has(id) && (changed || !ok || id !== alarmId(now)));
+    if (drop.length) await nat('LocalNotifications', 'cancel', { notifications: drop.map((id) => ({ id })) });
+    if (!times.length) return;
+    await nat('LocalNotifications', 'createChannel', { id: ALARM_CH, name: '행운이 강한 날 알림', importance: 3 });
+    await nat('LocalNotifications', 'schedule', { notifications: times.map((d) => ({
+      id: alarmId(d), channelId: ALARM_CH, title: '행운이 강한 날',
+      body: `${d.getMonth() + 1}월 ${d.getDate()}일 ${DOW[d.getDay() - 1]}요일은 이번 주에 재물 기운이 가장 강한 날입니다. (참고·오락용)`,
+      isExactNotification: false, schedule: { at: d.toISOString(), allowWhileIdle: true },
+    })) });
+  }).catch(() => { if (S.alarm.on) UI.alarmErr = '알림을 예약하지 못했습니다. 껐다가 다시 켜 주세요.'; });
+  return alarmJob;
+}
+const ALARM_DENIED = '알림이 허용되어 있지 않습니다. 폰의 설정 > 앱 > 로또 명리학 > 알림에서 허용해 주세요.';
+// 화면을 다시 볼 때마다 8주치를 채우고, 안내가 달라졌으면 화면도 갱신
+async function refreshAlarm() {
+  if (!NATIVE || !S.alarm.on) return;
+  const before = UI.alarmErr;
+  await syncAlarm(false);
+  if ((UI.alarmErr !== before || !S.alarm.on) && !UI.form && !UI.modal) render();
+}
+async function toggleAlarm() {
+  const p = active();
+  if (UI.alarmBusy || !p) return;
+  UI.alarmErr = '';
+  if (S.alarm.on) S.alarm = { ...S.alarm, on: false };
+  else {
+    UI.alarmBusy = true; render();
+    let ok = false;
+    try { ok = (await nat('LocalNotifications', 'requestPermissions')).display === 'granted'; } catch (e) { /* 허용되지 않은 것으로 처리 */ }
+    UI.alarmBusy = false;
+    if (ok) S.alarm = { ...S.alarm, on: true, pid: p.id }; else UI.alarmErr = ALARM_DENIED;
+  }
+  saveLocal(); render();
+  if (S.alarm.on || !UI.alarmErr) { await syncAlarm(); render(); }
+}
+async function changeAlarm(v) {
+  S.alarm = { ...S.alarm, ...v };
+  saveLocal(); await syncAlarm(); render();
+}
+function alarmOption(p) {
+  if (!NATIVE) return '';
+  const on = S.alarm.on, o = on ? alarmProfile() : null, next = o ? alarmTimes(o, new Date())[0] : null;
+  const st = UI.alarmErr ? `<p class="hotst err">${esc(UI.alarmErr)}</p>`
+    : next ? `<p class="hotst">다음 알림: <b>${next.getMonth() + 1}/${next.getDate()}(${DOW[next.getDay() - 1]}) ${hmText(next.getHours(), next.getMinutes())}</b> · ${esc(o.name)}님 기준</p><p class="hotst muted">폰의 절전 상태에 따라 조금 늦게 울릴 수 있습니다. ${ALARM_WEEKS}주 넘게 앱을 열지 않으면 알림이 멈춥니다.</p>` : '';
+  return `<div class="opt alarm"><div class="optrow"><div class="optt"><b>행운이 강한 날 알림</b><small>${on ? '주마다 재물 기운이 가장 강한 날, 정한 시간에 알려 드립니다.' : '재물 기운이 가장 강한 날에 알림을 받으시려면 켜 주세요'}</small></div>
+    <button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="행운이 강한 날 알림" data-act="alarm" ${UI.alarmBusy ? 'disabled' : ''}><i></i></button></div>
+    ${on ? `<label class="atime"><span>알림 시간</span><input type="time" id="alarmtime" value="${pad(S.alarm.h)}:${pad(S.alarm.m)}" required></label>` : ''}${st}
+    ${o && o.id !== p.id ? `<div class="btns"><button class="btn small" data-act="alarmwho">${esc(p.name)}님 기준으로 바꾸기</button></div>` : ''}</div>`;
 }
 function viewNum() {
   const p = active();
@@ -451,6 +540,7 @@ function viewCheck() {
   hist.forEach((h) => { slot(C.roundOfSaturday(C.fromKey(h.key))).h = h; });
   ts.forEach((t) => slot(t.round).ts.push(t));
   if (!byRound.size) return `<section class="card empty"><h2>아직 기록이 없습니다</h2><p class="muted">평일(월~금) 번호가 나오거나 내 로또를 등록하면 여기에 기록되고, 추첨 후 당첨 여부를 비교합니다.</p></section>`;
+  const mineView = S.cview === 'mine';
   const rounds = [...byRound.keys()].sort((a, b) => b - a);
   const need = rounds.filter((r) => drawn(r) && !S.draws[r]);
   const sl = [0, 0, 0, 0, 0, 0], st = [0, 0, 0, 0, 0, 0];
@@ -466,19 +556,22 @@ function viewCheck() {
     <p class="muted">자동 조회를 먼저 시도하고, 안 되면 직접 입력 화면으로 넘어갑니다.</p></section>` : '';
   const statRow = (cls, name, n, v) => `<div class="statrow ${cls}"><div class="sname"><b>${name}</b><span class="muted">${n}줄 비교</span></div>
     <div class="stats">${[1, 2, 3, 4, 5].map((k) => `<div class="stat ${v[k] ? 'has' : ''}"><b>${v[k]}</b><span>${k}등</span></div>`).join('')}<div class="stat"><b>${v[0]}</b><span>낙첨</span></div></div></div>`;
-  const statHtml = nl || nt ? `<section class="card"><div class="card-h"><h2>누적 결과</h2><span class="muted">${S.tmode === 'shared' ? esc(p.name) + '님 행운번호 · 전체 내 로또' : esc(p.name) + '님'}</span></div>
-    ${statRow('s-lucky', '행운번호', nl, sl)}${statRow('s-mine', '내 로또', nt, st)}</section>` : '';
-  const items = rounds.map((r) => {
+  const statHtml = (mineView ? nt : nl) ? `<section class="card"><div class="card-h"><h2>누적 결과</h2><span class="muted">${mineView && S.tmode === 'shared' ? '전체 내 로또' : esc(p.name) + '님'}</span></div>
+    ${mineView ? statRow('s-mine', '내 로또', nt, st) : statRow('s-lucky', '행운번호', nl, sl)}</section>` : '';
+  // 같은 번호가 두 번 보이지 않도록 행운번호와 내 로또 중 고른 쪽만 표시
+  const toggle = `<div class="seg two cview" role="tablist">${[['lucky', '행운번호'], ['mine', '내 로또']].map(([v, name]) => `<button role="tab" aria-selected="${(v === 'mine') === mineView}" class="${(v === 'mine') === mineView ? 'on' : ''}" data-act="cview" data-v="${v}">${name}</button>`).join('')}</div>`;
+  const shown = rounds.filter((r) => (mineView ? byRound.get(r).ts.length : byRound.get(r).h));
+  const items = shown.map((r) => {
     const d = S.draws[r], x = byRound.get(r), h = x.h, bt = boughtSet(p, r);
     const head = d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}<button class="link" data-act="manual" data-r="${r}">수정</button></span>` : `<span class="muted">${drawn(r) ? '당첨번호 필요' : '추첨 전'}</span>`;
-    const lucky = h ? `<div class="sub"><h3><span class="tag t-week">행</span>행운번호 <span class="muted">${esc(h.label)}</span></h3>
+    const lucky = !mineView ? `<div class="sub"><h3><span class="tag t-week">행</span>행운번호 <span class="muted">${esc(h.label)}</span></h3>
       <div class="lines">${h.lines.map((l, i) => (i < (h.skip || 0) ? '' : d ? lineResult(l, d, DOW[i], bt.has(l.join(','))) : `<div class="line ${bt.has(l.join(',')) ? 'bt' : ''}"><span class="lno">${DOW[i]}</span>${l.map((n) => ball(n)).join('')}</div>`)).join('')}</div></div>` : '';
-    const mine = x.ts.length ? `<div class="sub"><h3><span class="tag t-day">내</span>내 로또 <span class="muted">${x.ts.reduce((a, t) => a + t.games.length, 0)}줄</span></h3>
+    const mine = mineView ? `<div class="sub"><h3><span class="tag t-day">내</span>내 로또 <span class="muted">${x.ts.reduce((a, t) => a + t.games.length, 0)}줄</span></h3>
       ${x.ts.sort((a, b) => b.ts - a.ts).map((t) => ticketBlock(p, t, d, false)).join('')}</div>` : '';
     return `<section class="card hist"><div class="rhead"><span>${roundLabel(r)}</span>${head}</div>${lucky}${mine}</section>`;
-  }).join('');
-  return `${needHtml}${statHtml}${items}
-    ${[...byRound.values()].some((x) => x.h && x.ts.length) ? '<p class="disclaimer">요일이 주황색인 행운번호는 구입한 번호입니다.</p>' : ''}
+  }).join('') || `<section class="card empty"><h2>${mineView ? '등록한 로또가 없습니다' : '행운번호 기록이 없습니다'}</h2><p class="muted">${mineView ? '번호 탭의 내 로또에서 구입한 로또를 등록하면 여기에서 당첨 여부를 비교합니다.' : '평일(월~금) 번호가 나오면 여기에 기록됩니다.'}</p></section>`;
+  return `${toggle}${needHtml}${statHtml}${items}
+    ${!mineView && [...byRound.values()].some((x) => x.h && x.ts.length) ? '<p class="disclaimer">요일이 주황색인 행운번호는 구입한 번호입니다.</p>' : ''}
     <button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>`;
 }
 
@@ -499,7 +592,7 @@ function formHtml() {
   </form></section>`;
 }
 // 앱 정보: 버전, 면책, 개인정보처리방침 요약, 문의처, 오픈소스
-const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev'; // package.json의 version (화면 표시용)
 const POLICY_URL = 'https://github.com/webzigi-alt/app-project/blob/main/saju-lotto/docs/privacy-policy.md';
 const CONTACT = 'dongki76@naver.com';
 function aboutHtml() {
@@ -510,7 +603,7 @@ function aboutHtml() {
     <h3>면책 조항</h3>
     <p class="muted">본 앱이 제공하는 번호와 운세는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다. 앱의 내용을 근거로 한 결정과 그 결과에 대한 책임은 이용자에게 있습니다.</p>
     <h3>개인정보 처리</h3>
-    <p class="muted">입력하신 이름, 생년월일, 태어난 시간, 번호 기록, 등록한 로또는 이 기기에만 저장되며 개발자에게 전송되지 않습니다. 카메라는 로또 용지의 QR을 읽는 데만 쓰고 영상을 저장하거나 전송하지 않습니다. 당첨번호를 조회할 때는 동행복권 누리집에 회차 번호만 요청합니다. 광고와 이용 분석 도구는 넣지 않았습니다.</p>
+    <p class="muted">입력하신 이름, 생년월일, 태어난 시간, 번호 기록, 등록한 로또는 이 기기에만 저장되며 개발자에게 전송되지 않습니다. 카메라는 로또 용지의 QR을 읽는 데만 쓰고 영상을 저장하거나 전송하지 않습니다. 행운이 강한 날 알림은 켠 경우에만 이 기기 안에서 예약합니다. 당첨번호를 조회할 때는 동행복권 누리집에 회차 번호만 요청합니다. 광고와 이용 분석 도구는 넣지 않았습니다.</p>
     <p class="muted"><a href="${POLICY_URL}" target="_blank" rel="noopener">개인정보처리방침 전문 보기</a></p>
     <h3>문의</h3>
     <p class="muted">개발자 권영진 · <a href="mailto:${CONTACT}">${CONTACT}</a></p>
@@ -519,10 +612,11 @@ function aboutHtml() {
     <div class="btns"><button type="button" class="btn" data-act="mclose">닫기</button></div></div></div>`;
 }
 function wipeAll() {
-  Object.assign(S, { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} } });
+  Object.assign(S, { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} }, cview: 'lucky', alarm: { ...ALARM0 } });
+  syncAlarm();
   try { localStorage.removeItem(LS); } catch (e) { /* 무시 */ }
   if (NATIVE) nat('Preferences', 'remove', { key: LS }).catch(() => {});
-  Object.assign(UI, { tab: 'fam', period: 'day', form: null, modal: null, busyRound: null, delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0 });
+  Object.assign(UI, { tab: 'fam', period: 'day', form: null, modal: null, busyRound: null, delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0, alarmErr: '' });
 }
 function viewFam() {
   if (UI.form) return formHtml();
@@ -814,6 +908,7 @@ function submitProfile(fm) {
   S.activeId = p.id;
   UI.form = null; UI.tab = 'num';
   save('profiles'); render(); window.scrollTo(0, 0);
+  if (S.alarm.on) syncAlarm().then(() => { if (!UI.form && !UI.modal) render(); });
 }
 function submitDraw(fm) {
   const v = (k) => fm.elements[k].value.trim();
@@ -840,6 +935,9 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'more') { UI.more = !UI.more; render(); }
   else if (a === 'hot') toggleHot();
   else if (a === 'hotretry') applyHot();
+  else if (a === 'alarm') toggleAlarm();
+  else if (a === 'alarmwho') changeAlarm({ pid: S.activeId });
+  else if (a === 'cview') { S.cview = t.dataset.v === 'mine' ? 'mine' : 'lucky'; saveLocal(); render(); }
   else if (a === 'use') { S.activeId = id; save('profiles'); if (UI.tab === 'fam') UI.tab = 'num'; render(); }
   else if (a === 'new') { UI.tab = 'fam'; UI.form = blankForm(); render(); window.scrollTo(0, 0); }
   else if (a === 'edit') {
@@ -863,6 +961,7 @@ document.addEventListener('click', async (ev) => {
     if (S.activeId === id) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
     UI.delAsk = null;
     save('profiles'); save('history'); save('tickets'); render();
+    if (S.alarm.on && S.alarm.pid === id) syncAlarm();
   }
   else if (a === 'tnew') openTicket(null);
   else if (a === 'tparse' || a === 'tfill') {
@@ -905,6 +1004,11 @@ document.addEventListener('submit', (ev) => {
   else if (ev.target.id === 'tform') submitTicket(ev.target);
 });
 document.addEventListener('change', async (ev) => {
+  if (ev.target.id === 'alarmtime') {
+    const m = /^(\d\d):(\d\d)/.exec(ev.target.value);
+    if (m) changeAlarm({ h: Number(m[1]), m: Number(m[2]) }); else render();
+    return;
+  }
   if (ev.target.id === 'qrfile') {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
@@ -930,11 +1034,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && scan) { stopScan(); UI.modal = null; render(); }
   const k = C.keyOf(C.ymd(new Date()));
   if (!document.hidden && k !== lastDay) { lastDay = k; if (!UI.form && !UI.modal) render(); }
-  if (!document.hidden) autoHot();
+  if (!document.hidden) { autoHot(); refreshAlarm(); }
 });
 
 loadLocal();
 if (!S.profiles.some((p) => p.id === S.activeId)) S.activeId = S.profiles[0] ? S.profiles[0].id : null;
 render();
-restoreNative().then(autoHot);
+restoreNative().then(() => { autoHot(); refreshAlarm(); });
 initCloud();

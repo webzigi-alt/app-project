@@ -1,6 +1,6 @@
 {
   "name": "saju-lotto",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "로또 명리학 - 사주 데이터 기반 로또 행운번호분석 앱",
   "scripts": {
@@ -13,6 +13,7 @@
   "dependencies": {
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
+    "@capacitor/local-notifications": "^9.0.1",
     "@capacitor/preferences": "^9.0.2",
     "jsqr": "^1.4.0",
     "korean-lunar-calendar": "^0.4.0"

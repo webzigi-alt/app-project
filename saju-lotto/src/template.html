@@ -52,6 +52,7 @@ i.e0{background:var(--e0)}i.e1{background:var(--e1)}i.e2{background:var(--e2)}i.
 .opt{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.optrow{display:flex;align-items:center;justify-content:space-between;gap:12px}.optt{min-width:0}.optt b{display:block;font-size:14px}.optt small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
 .sw{flex:none;width:52px;height:44px;padding:8px 0;border:0;background:none;cursor:pointer}.sw i{display:block;width:52px;height:28px;border-radius:14px;background:#8a94a6;position:relative;transition:background .15s}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}.sw.on i{background:var(--acc)}.sw.on i::after{left:27px}.sw:disabled{opacity:.5}
 .hotst{font-size:13px;margin:10px 0 0}.hotst b{font-weight:700}.hotst.muted{font-size:12px;margin-top:6px}.hotst.err{color:var(--e1)}.opt .btns{margin-top:8px}
+.atime{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;font-size:14px}.atime input:not([type=radio]):not([type=checkbox]){width:auto;min-width:130px;font-weight:700}
 @media (prefers-reduced-motion:reduce){.sw i,.sw i::after{transition:none}}
 .rank{margin-left:auto;font-size:13px;color:var(--muted);min-width:34px;text-align:right}.rank.win{color:var(--acc-ink);background:var(--acc);border-radius:8px;padding:2px 8px;font-weight:700;text-align:center}
 .wrow{display:grid;grid-template-columns:repeat(5,26px) 1fr;gap:8px;align-items:end;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
@@ -75,7 +76,7 @@ h3{font-size:14px;margin:16px 0 10px}
 .mgroup+.mgroup{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}.mgroup .rhead{margin-bottom:10px}
 .mlist{gap:6px}.mlist .ball{width:32px;height:32px;font-size:13px}.mlist .line{gap:5px}
 .mday{width:38px;flex:none;font-size:12px;color:var(--muted)}.mday b{font-size:15px;color:var(--ink);margin-right:2px}
-.seg.four{grid-template-columns:repeat(4,1fr)}.seg.four button{font-size:14px;padding:10px 0}.seg.two{grid-template-columns:1fr 1fr;margin:0}.seg.two button{font-size:14px}
+.seg.four{grid-template-columns:repeat(4,1fr)}.seg.four button{font-size:14px;padding:10px 0}.seg.two{grid-template-columns:1fr 1fr;margin:0}.seg.two button{font-size:14px}.seg.cview{margin-bottom:12px}
 .bought{margin-left:auto;font-size:11px;font-weight:700;color:var(--acc);border:1px solid var(--acc);border-radius:6px;padding:1px 5px;flex:none}
 .line.bt .lno,.line.bt .mday,.line.bt .mday b{color:var(--acc);font-weight:700}
 .kind{font-size:11px;color:var(--muted);flex:none}.lm{font-size:12px;color:var(--acc);margin:-2px 0 2px 21px}
@@ -132,7 +133,7 @@ header{padding-top:calc(18px + var(--sat))}.wrap{padding-bottom:calc(96px + var(
 </head>
 <body>
 <div class="wrap">
-  <header><h1>로또 <span>명리학</span></h1><span class="muted">사주 기반 행운번호</span></header>
+  <header><h1>로또 <span>명리학</span></h1><span class="muted">사주 기반 행운번호<!--VERSION--></span></header>
   <div id="chips" aria-label="프로필 선택"></div>
   <main id="view"></main>
 </div>

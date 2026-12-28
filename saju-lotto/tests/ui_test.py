@@ -151,6 +151,8 @@ with sync_playwright() as pw:
     assert '30줄 비교' in pg.inner_text('#view') and pg.locator('.needrow').count()==0, pg.inner_text('#view')[:200]
     keys=[e.inner_text() for e in pg.query_selector_all('.hist h3 .muted')]; assert keys[0].endswith('12/14 ~ 12/20') and keys[-1].endswith('11/2 ~ 11/8'), keys
     pg.screenshot(path=SHOTS+'/b3-check.png',full_page=True); nofit(pg,'check')
+    pg.click('.cview >> text=내 로또'); assert '등록한 로또가 없습니다' in pg.inner_text('#view') and pg.locator('.hist').count()==0; pg.click('.cview >> text=행운번호'); assert pg.locator('.hist').count()>=6
+    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.1'
     # 프로필 수정: 시작일 유지, 추첨 전 기록은 새 이름 기준으로 다시 뽑음(추첨 끝난 기록은 유지)
     pg.click('nav >> text=가족'); pg.screenshot(path=SHOTS+'/b4-fam.png',full_page=True)
     pg.click('.prof:has-text("1975") >> text=수정'); assert '입력하신 정보는 기기에만 보관됩니다.' in pg.inner_text('.privacy'); pg.fill('[name=name]','본인'); pg.click('button[type=submit]')
@@ -265,9 +267,14 @@ with sync_playwright() as pw:
     # 5) 당첨조회: 같은 회차에 행운번호와 내 로또, 누적은 따로
     st=state(pe); o=[x for x in range(1,46) if x not in [13,16,17,19,27,39]]
     st['draws']['1243']={'n':sorted([13,16,17]+o[:3]),'b':o[5]}; put(pe,st); pe.click('nav >> text=당첨조회')
-    c=pe.locator('.hist:has-text("제1255회")'); assert c.locator('.sub').count()==2 and '행운번호' in c.inner_text() and '내 로또' in c.inner_text() and c.locator('.line.bt').count()==2
+    c=pe.locator('.hist:has-text("제1255회")'); assert c.locator('.sub').count()==1 and '행운번호' in c.inner_text() and '내 로또' not in c.inner_text() and c.locator('.line.bt').count()==2
+    assert '30줄 비교' in pe.inner_text('.s-lucky') and pe.locator('.s-mine').count()==0
+    pe.screenshot(path=SHOTS+'/e4-check-lucky.png',full_page=True); nofit(pe,'check lucky')
+    # 토글: 내 로또만 보기, 선택은 다시 열어도 유지
+    pe.click('.cview >> text=내 로또'); c=pe.locator('.hist:has-text("제1255회")'); assert c.locator('.sub').count()==1 and '행운번호와 같은 줄' in c.inner_text() and c.locator('.t-week').count()==0 and pe.locator('.s-lucky').count()==0
+    pe.reload(); pe.click('nav >> text=당첨조회'); assert pe.get_attribute('.cview .on','data-v')=='mine' and state(pe)['cview']=='mine'
     c=pe.locator('.hist:has-text("제1243회")'); assert c.locator('.sub').count()==1 and [e.inner_text() for e in c.locator('.rank').all()][0]=='5등'
-    assert '30줄 비교' in pe.inner_text('.s-lucky') and '3줄 비교' in pe.inner_text('.s-mine') and pe.locator('.s-mine .stat.has').count()==1
+    assert '3줄 비교' in pe.inner_text('.s-mine') and pe.locator('.s-mine .stat.has').count()==1
     pe.screenshot(path=SHOTS+'/e4-check.png',full_page=True); nofit(pe,'check mine')
     # 6) 범위: 프로필별 / 모두 함께
     pe.click('nav >> text=가족'); pe.click('text=프로필 추가'); pe.fill('[name=name]','아내'); pe.fill('[name=y]','1978'); pe.fill('[name=m]','3'); pe.fill('[name=d]','3'); pe.check('[name=unknown]'); pe.click('button[type=submit]')
@@ -342,7 +349,7 @@ with sync_playwright() as pw:
     tab(pr,'내 로또'); assert pr.locator('.minelist .line').count()==3 and pr.evaluate(LS) is not None
     # 앱 정보: 버전·면책·개인정보·문의처, 닫기 버튼 위치
     pr.click('nav >> text=가족'); pr.click('[data-act=about]'); ab=pr.inner_text('.about')
-    for k in ['버전 1.0.0','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
+    for k in ['버전 0.1','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
     assert pr.get_attribute('.about a[target=_blank]','href').endswith('/saju-lotto/docs/privacy-policy.md')
     pr.evaluate("document.documentElement.style.setProperty('--safe-area-inset-bottom','48px')"); bb=pr.evaluate("document.querySelector('.about .btn').getBoundingClientRect().bottom"); assert bb<=pr.evaluate('innerHeight')-48+0.5, bb
     pr.screenshot(path=SHOTS+'/g1-about.png'); pr.click('.about >> text=닫기'); assert pr.locator('.modal').count()==0

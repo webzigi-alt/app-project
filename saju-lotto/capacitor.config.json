@@ -6,6 +6,10 @@
     "CapacitorHttp": {
       "enabled": true
     },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_lotto",
+      "iconColor": "#2F5FA8"
+    },
     "SystemBars": {
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover",

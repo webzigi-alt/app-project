@@ -15,7 +15,7 @@
 | `src/app.js`, `src/template.html` | 화면 |
 | `src/terms.json` | 1899~2101년 절기 시각표 (`npm run terms`로 다시 생성) |
 | `android/` | Capacitor 안드로이드 프로젝트 |
-| `tests/` | 계산 검증(`npm test`), 화면 검증(`python3 tests/ui_test.py`, Playwright 필요) |
+| `tests/` | 계산 검증(`npm test`), 화면 검증(`python3 tests/ui_test.py`, `hot_test.py`, `alarm_test.py`, Playwright 필요) |
 
 ## 테스트용 APK
 
@@ -33,6 +33,8 @@ cd android && ./gradlew assembleDebug
 ```
 
 ## 참고
+
+- 화면에 보이는 버전은 `package.json`의 `version`입니다(0.1.0 → v0.1). 버전업 때마다 0.1씩 올리고, 정식 출시 때 1.0.0(v1.0)으로 바꿉니다.
 
 - `android/app/test.keystore`는 테스트 설치용 서명 키입니다(비밀번호 `android`). 플레이스토어 배포에는 별도의 키를 사용합니다.
 - 당첨번호 자동 조회는 동행복권 사이트의 내부 조회 주소를 사용합니다. 공식 공개 API가 아니어서 바뀌거나 막힐 수 있고, 그때는 직접 입력으로 넘어갑니다.
