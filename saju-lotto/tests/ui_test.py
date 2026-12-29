@@ -152,7 +152,7 @@ with sync_playwright() as pw:
     keys=[e.inner_text() for e in pg.query_selector_all('.hist h3 .muted')]; assert keys[0].endswith('12/14 ~ 12/20') and keys[-1].endswith('11/2 ~ 11/8'), keys
     pg.screenshot(path=SHOTS+'/b3-check.png',full_page=True); nofit(pg,'check')
     pg.click('.cview >> text=내 로또'); assert '등록한 로또가 없습니다' in pg.inner_text('#view') and pg.locator('.hist').count()==0; pg.click('.cview >> text=행운번호'); assert pg.locator('.hist').count()>=6
-    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.1'
+    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.2'
     # 프로필 수정: 시작일 유지, 추첨 전 기록은 새 이름 기준으로 다시 뽑음(추첨 끝난 기록은 유지)
     pg.click('nav >> text=가족'); pg.screenshot(path=SHOTS+'/b4-fam.png',full_page=True)
     pg.click('.prof:has-text("1975") >> text=수정'); assert '입력하신 정보는 기기에만 보관됩니다.' in pg.inner_text('.privacy'); pg.fill('[name=name]','본인'); pg.click('button[type=submit]')
@@ -349,7 +349,7 @@ with sync_playwright() as pw:
     tab(pr,'내 로또'); assert pr.locator('.minelist .line').count()==3 and pr.evaluate(LS) is not None
     # 앱 정보: 버전·면책·개인정보·문의처, 닫기 버튼 위치
     pr.click('nav >> text=가족'); pr.click('[data-act=about]'); ab=pr.inner_text('.about')
-    for k in ['버전 0.1','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
+    for k in ['버전 0.2','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
     assert pr.get_attribute('.about a[target=_blank]','href').endswith('/saju-lotto/docs/privacy-policy.md')
     pr.evaluate("document.documentElement.style.setProperty('--safe-area-inset-bottom','48px')"); bb=pr.evaluate("document.querySelector('.about .btn').getBoundingClientRect().bottom"); assert bb<=pr.evaluate('innerHeight')-48+0.5, bb
     pr.screenshot(path=SHOTS+'/g1-about.png'); pr.click('.about >> text=닫기'); assert pr.locator('.modal').count()==0

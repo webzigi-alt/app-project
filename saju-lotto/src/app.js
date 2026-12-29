@@ -506,10 +506,19 @@ function gameRow(p, round, g, i, d) {
 function ticketBlock(p, t, d, withDel) {
   const o = S.profiles.find((x) => x.id === t.pid), dt = C.ymd(new Date(t.ts));
   const ask = UI.delAsk === t.id;
-  return `<div class="ticket"><div class="thead"><span class="muted">${t.src === 'qr' ? 'QR 등록' : '직접 입력'} · ${dt.m}/${dt.d}${S.tmode === 'shared' && o ? ' · ' + esc(o.name) : ''}</span>${withDel ? (ask ? `<span><button class="link" data-act="delno">취소</button><button class="link" data-act="tdelyes" data-id="${t.id}">삭제 확인</button></span>` : `<button class="link" data-act="tdel" data-id="${t.id}">삭제</button>`) : ''}</div>
+  return `<div class="ticket"><div class="thead"><span class="muted">${t.src === 'qr' ? 'QR 등록' : '직접 입력'} · ${dt.m}/${dt.d}${S.tmode === 'shared' && o ? ' · ' + esc(o.name) : ''}</span>${withDel ? (ask ? `<span class="tdelask"><button class="btn tiny" data-act="delno">취소</button><button class="btn tiny danger" data-act="tdelyes" data-id="${t.id}">삭제 확인</button></span>` : `<button class="btn tiny" data-act="tdel" data-id="${t.id}">삭제</button>`) : ''}</div>
     <div class="lines mlist">${t.games.map((g, i) => gameRow(p, t.round, g, i, d)).join('')}</div></div>`;
 }
 const drawStatus = (r) => { const d = S.draws[r]; return d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}</span>` : drawn(r) ? `<button class="btn small primary" data-act="fetch" data-r="${r}" ${UI.busyRound === r ? 'disabled' : ''}>${UI.busyRound === r ? '조회 중…' : '당첨번호 조회'}</button>` : '<span class="muted">추첨 전</span>'; };
+// 한꺼번에 정리할 용지: 당첨번호가 있는 회차의 용지 중 당첨된 줄이 하나도 없는 것 (당첨 용지·추첨 전·당첨번호 없는 회차는 남김)
+const lostTickets = (p) => myTickets(p).filter((t) => { const d = S.draws[t.round]; return d && !t.games.some((g) => C.rankOf(g.n, d).rank); });
+function cleanHtml(p) {
+  const n = lostTickets(p).length;
+  if (!n) return '';
+  return UI.delAsk === 'lost'
+    ? `<div class="tclean"><p class="muted">추첨이 끝난 낙첨 용지 ${n}장을 삭제합니다. 당첨된 용지와 추첨 전 용지는 남습니다. 삭제한 용지는 당첨조회 통계에서도 빠집니다.</p><div class="btns"><button class="btn small" data-act="delno">취소</button><button class="btn small danger" data-act="tcleanyes">${n}장 삭제</button></div></div>`
+    : `<div class="tclean"><button class="btn small" data-act="tclean">추첨 끝난 낙첨 용지 ${n}장 한꺼번에 삭제</button></div>`;
+}
 function mineCards(p) {
   const ts = myTickets(p), rounds = [...new Set(ts.map((t) => t.round))].sort((a, b) => b - a);
   const games = ts.reduce((a, t) => a + t.games.length, 0);
@@ -520,7 +529,7 @@ function mineCards(p) {
     <div class="fld modefld"><span>저장·보기 범위</span><div class="seg two"><button class="${S.tmode === 'profile' ? 'on' : ''}" data-act="tmode" data-v="profile">프로필별로 따로</button><button class="${S.tmode === 'shared' ? 'on' : ''}" data-act="tmode" data-v="shared">모두 함께</button></div></div>
   </section>
   <section class="card minelist"><div class="card-h"><h2>${S.tmode === 'shared' ? '구입한 로또 (전체)' : esc(p.name) + '님이 구입한 로또'}</h2><span class="muted">${games ? games + '줄' : ''}</span></div>
-    ${list || '<p class="ftext">아직 등록한 로또가 없습니다.</p>'}</section>`;
+    ${list || '<p class="ftext">아직 등록한 로또가 없습니다.</p>'}${cleanHtml(p)}</section>`;
 }
 
 /* ================= 화면: 당첨조회 ================= */
@@ -563,7 +572,7 @@ function viewCheck() {
   const shown = rounds.filter((r) => (mineView ? byRound.get(r).ts.length : byRound.get(r).h));
   const items = shown.map((r) => {
     const d = S.draws[r], x = byRound.get(r), h = x.h, bt = boughtSet(p, r);
-    const head = d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}<button class="link" data-act="manual" data-r="${r}">수정</button></span>` : `<span class="muted">${drawn(r) ? '당첨번호 필요' : '추첨 전'}</span>`;
+    const head = d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}${d.m ? `<button class="link" data-act="manual" data-r="${r}">당첨번호 수정</button>` : ''}</span>` : `<span class="muted">${drawn(r) ? '당첨번호 필요' : '추첨 전'}</span>`;
     const lucky = !mineView ? `<div class="sub"><h3><span class="tag t-week">행</span>행운번호 <span class="muted">${esc(h.label)}</span></h3>
       <div class="lines">${h.lines.map((l, i) => (i < (h.skip || 0) ? '' : d ? lineResult(l, d, DOW[i], bt.has(l.join(','))) : `<div class="line ${bt.has(l.join(',')) ? 'bt' : ''}"><span class="lno">${DOW[i]}</span>${l.map((n) => ball(n)).join('')}</div>`)).join('')}</div></div>` : '';
     const mine = mineView ? `<div class="sub"><h3><span class="tag t-day">내</span>내 로또 <span class="muted">${x.ts.reduce((a, t) => a + t.games.length, 0)}줄</span></h3>
@@ -921,7 +930,7 @@ function submitDraw(fm) {
   else if (!drawn(r)) err = '아직 추첨 전인 회차입니다.';
   else if (!validDraw(n, b)) err = '1~45 사이의 서로 다른 번호 6개와 보너스 번호를 입력해 주세요.';
   if (err) { m.err = err; $('#merr').textContent = err; return; }
-  S.draws[r] = { n: n.sort((a, c) => a - c), b };
+  S.draws[r] = { n: n.sort((a, c) => a - c), b, m: 1 }; // m: 손으로 입력한 회차(당첨조회에서 '당첨번호 수정' 표시)
   UI.modal = null;
   save('draws'); render();
 }
@@ -980,6 +989,11 @@ document.addEventListener('click', async (ev) => {
   }
   else if (a === 'tmode') { S.tmode = t.dataset.v === 'shared' ? 'shared' : 'profile'; save('tickets'); render(); }
   else if (a === 'tdel') { UI.delAsk = id; render(); }
+  else if (a === 'tclean') { UI.delAsk = 'lost'; render(); }
+  else if (a === 'tcleanyes') {
+    const o = active(), ids = new Set(o ? lostTickets(o).map((x) => x.id) : []);
+    S.tickets = S.tickets.filter((x) => !ids.has(x.id)); S.tdel.push(...ids); UI.delAsk = null; save('tickets'); render();
+  }
   else if (a === 'tdelyes') { S.tickets = S.tickets.filter((x) => x.id !== id); S.tdel.push(id); UI.delAsk = null; save('tickets'); render(); }
   else if (a === 'manual') openManual(t.dataset.r ? Number(t.dataset.r) : '', '');
   else if (a === 'mclose') { stopScan(); UI.modal = null; render(); }
@@ -997,6 +1011,31 @@ document.addEventListener('click', async (ev) => {
     }
   }
 });
+/* ---------- 번호 칸: 2자리를 치면 다음 칸으로, 빈 칸에서 지우면 이전 칸으로 ---------- */
+const NUMBOX = '.trow6 input, .row6 input, #mform input[name="b"]';
+const numBoxes = (el) => [...el.form.querySelectorAll(NUMBOX)];
+document.addEventListener('input', (ev) => {
+  const el = ev.target;
+  if (!el.matches || !el.matches(NUMBOX)) return;
+  const v = el.value.replace(/\D/g, '').slice(0, 2);
+  if (v !== el.value) el.value = v;
+  if (v.length < 2 || (ev.inputType || '').startsWith('delete')) return;
+  const bs = numBoxes(el), nx = bs[bs.indexOf(el) + 1];
+  if (nx) { nx.focus(); nx.select(); }
+});
+let backAt = 0;
+function backBox(ev) {
+  const el = ev.target;
+  if (!el.matches || !el.matches(NUMBOX) || el.value !== '') return;
+  const bs = numBoxes(el), pv = bs[bs.indexOf(el) - 1];
+  if (!pv) return;
+  ev.preventDefault();
+  if (Date.now() - backAt < 80) return; // keydown과 beforeinput이 둘 다 오는 키보드에서 두 칸 넘어가지 않게
+  backAt = Date.now();
+  pv.focus(); const n = pv.value.length; try { pv.setSelectionRange(n, n); } catch (e) { /* 선택 범위를 못 쓰는 입력 */ }
+}
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Backspace') backBox(ev); });
+document.addEventListener('beforeinput', (ev) => { if (ev.inputType === 'deleteContentBackward') backBox(ev); });
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (ev.target.id === 'pform') submitProfile(ev.target);
