@@ -516,8 +516,8 @@ function cleanHtml(p) {
   const n = lostTickets(p).length;
   if (!n) return '';
   return UI.delAsk === 'lost'
-    ? `<div class="tclean"><p class="muted">추첨이 끝난 낙첨 용지 ${n}장을 삭제합니다. 당첨된 용지와 추첨 전 용지는 남습니다. 삭제한 용지는 당첨조회 통계에서도 빠집니다.</p><div class="btns"><button class="btn small" data-act="delno">취소</button><button class="btn small danger" data-act="tcleanyes">${n}장 삭제</button></div></div>`
-    : `<div class="tclean"><button class="btn small" data-act="tclean">추첨 끝난 낙첨 용지 ${n}장 한꺼번에 삭제</button></div>`;
+    ? `<div class="tclean"><p class="muted">추첨이 끝난 낙첨용지 ${n}장을 전부 삭제합니다. 당첨된 용지와 추첨 전 용지는 남습니다. 삭제한 용지는 당첨조회 통계에서도 빠집니다.</p><div class="btns"><button class="btn small" data-act="delno">취소</button><button class="btn small danger" data-act="tcleanyes">${n}장 삭제</button></div></div>`
+    : `<div class="tclean"><button class="btn small" data-act="tclean">추첨 끝난 낙첨용지 전부 삭제</button></div>`;
 }
 function mineCards(p) {
   const ts = myTickets(p), rounds = [...new Set(ts.map((t) => t.round))].sort((a, b) => b - a);

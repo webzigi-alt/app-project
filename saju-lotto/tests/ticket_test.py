@@ -73,8 +73,8 @@ with sync_playwright() as pw:
     # --- 낙첨 용지 한꺼번에 삭제: 1256회 2장만, 당첨(1255회 5등)·추첨 전(1257회)은 남김
     pg.click('nav >> text=번호') if pg.locator('nav >> text=번호').count() else None
     pg.click('.seg >> text=내 로또') if pg.locator('.seg >> text=내 로또').count() else nav(pg,'내 로또')
-    assert '낙첨 용지 2장' in pg.inner_text('.tclean'); pg.screenshot(path=SHOTS+'/t2-mine.png',full_page=True)
-    pg.click('.tclean button'); assert '당첨된 용지와 추첨 전 용지는 남습니다' in pg.inner_text('.tclean'); pg.screenshot(path=SHOTS+'/t3-clean-ask.png',full_page=True)
+    assert pg.inner_text('.tclean button')=='추첨 끝난 낙첨용지 전부 삭제'; pg.screenshot(path=SHOTS+'/t2-mine.png',full_page=True)
+    pg.click('.tclean button'); assert '당첨된 용지와 추첨 전 용지는 남습니다' in pg.inner_text('.tclean') and '낙첨용지 2장을 전부 삭제합니다' in pg.inner_text('.tclean'); pg.screenshot(path=SHOTS+'/t3-clean-ask.png',full_page=True)
     pg.click('.tclean >> text=취소'); assert pg.locator('.minelist .ticket').count()==4
     pg.click('.tclean button'); pg.click('text=2장 삭제')
     assert pg.locator('.minelist .ticket').count()==2 and pg.locator('.tclean').count()==0
