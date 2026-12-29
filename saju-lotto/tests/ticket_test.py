@@ -49,6 +49,10 @@ with sync_playwright() as pw:
     assert pg.locator('.minelist .ticket >> nth=0 >> button.btn.tiny:has-text("삭제")').count()==1
     # --- 당첨번호 직접 입력 화면: 같은 이동 + 보너스 칸까지
     nav(pg,'당첨조회') if pg.locator('nav >> text=당첨조회').count() else pg.click('.seg >> text=당첨조회')
+    # '다른 회차 당첨번호 직접 입력'은 자동 조회가 안 된 뒤에만 보임
+    assert pg.locator('text=다른 회차 당첨번호 직접 입력').count()==0
+    pg.click('.needrow:has-text("1256") >> text=조회'); pg.wait_for_selector('#mform'); assert pg.input_value('#mform [name=r]')=='1256' and '자동 조회가 되지 않았습니다' in pg.inner_text('#mform')
+    pg.click('text=닫기'); assert pg.locator('text=다른 회차 당첨번호 직접 입력').count()==1
     pg.click('text=다른 회차 당첨번호 직접 입력'); pg.fill('#mform [name=r]','1256'); pg.click('[name=n0]')
     pg.keyboard.type('303132333435'); assert focused(pg)=='b'
     bk(pg); assert focused(pg)=='n5' and pg.input_value('[name=n5]')=='35'
@@ -56,6 +60,11 @@ with sync_playwright() as pw:
     pg.click('#mform button[type=submit]')
     pg.click('text=다른 회차 당첨번호 직접 입력'); pg.fill('#mform [name=r]','1255'); pg.click('[name=n0]'); pg.keyboard.type('01020340414207'); pg.click('#mform button[type=submit]')
     st=state(pg); assert st['draws']['1256'].get('m')==1 and st['draws']['1255']['n']==[1,2,3,40,41,42]
+    assert pg.locator('.needrow:has-text("1256")').count()==0 and pg.locator('.needrow:has-text("1255")').count()==0
+    # 필요한 회차가 모두 채워지면 다시 숨김
+    for r in [int(x.inner_text().split('회')[0].replace('제','')) for x in pg.query_selector_all('.needrow span')]:
+        pg.click('text=다른 회차 당첨번호 직접 입력'); pg.fill('#mform [name=r]',str(r)); pg.click('[name=n0]'); pg.keyboard.type('01020304050607'); pg.click('#mform button[type=submit]')
+    assert pg.locator('.needrow').count()==0 and pg.locator('text=다른 회차 당첨번호 직접 입력').count()==0
     # 손 입력 회차: '당첨번호 수정' 보임
     pg.click('.cview >> text=내 로또'); assert pg.locator('.hist').count()==3
     assert pg.locator('.hist:has-text("1256") >> text=당첨번호 수정').count()==1 and pg.locator('.hist >> text=당첨번호 수정').count()==2

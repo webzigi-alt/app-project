@@ -5,7 +5,7 @@ import * as C from './core.js';
 const LS = 'sajulotto.v1';
 const ALARM0 = { on: false, pid: null, h: 8, m: 0 }; // 행운이 강한 날 알림 (기본 꺼짐)
 const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} }, cview: 'lucky', alarm: { ...ALARM0 } };
-const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0, alarmBusy: false, alarmErr: '' };
+const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0, alarmBusy: false, alarmErr: '', fetchFail: false };
 
 // 안드로이드 앱(Capacitor)에서 실행 중인지
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -581,7 +581,7 @@ function viewCheck() {
   }).join('') || `<section class="card empty"><h2>${mineView ? '등록한 로또가 없습니다' : '행운번호 기록이 없습니다'}</h2><p class="muted">${mineView ? '번호 탭의 내 로또에서 구입한 로또를 등록하면 여기에서 당첨 여부를 비교합니다.' : '평일(월~금) 번호가 나오면 여기에 기록됩니다.'}</p></section>`;
   return `${toggle}${needHtml}${statHtml}${items}
     ${!mineView && [...byRound.values()].some((x) => x.h && x.ts.length) ? '<p class="disclaimer">요일이 주황색인 행운번호는 구입한 번호입니다.</p>' : ''}
-    <button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>`;
+    ${UI.fetchFail && need.length ? '<button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>' : ''}`;
 }
 
 /* ================= 화면: 가족 ================= */
@@ -1006,7 +1006,7 @@ document.addEventListener('click', async (ev) => {
       for (const k of Object.keys(got)) if (!S.draws[k]) S.draws[k] = got[k];
       UI.busyRound = null; save('draws'); render();
     } catch (e) {
-      UI.busyRound = null;
+      UI.busyRound = null; UI.fetchFail = true; // 자동 조회가 안 된 뒤에만 '다른 회차 당첨번호 직접 입력'을 보여 준다
       openManual(r, '자동 조회가 되지 않았습니다. 당첨번호를 직접 입력해 주세요.');
     }
   }
