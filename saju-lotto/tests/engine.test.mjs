@@ -221,6 +221,9 @@ eq('범위 밖', C.pillars({ y: 1890, m: 1, d: 1 }), null);
     assert.ok(l.includes(7) && l.includes(21)); assert.ok(l.every((x) => x >= 1 && x <= 45));
     assert.deepEqual(l, [...l].sort((a, b) => a - b));
     assert.deepEqual(l, C.luckyLines('hot' + i, w, 1, [7, 21])[0]);
+    // 옵션을 켜도 사주 번호는 2개까지만 바뀐다(나머지 4개 이상은 그대로)
+    const [o] = C.luckyLines('hot' + i, w, 1);
+    assert.ok(o.filter((x) => l.includes(x)).length >= 4);
   }
   // 옵션을 쓰지 않으면 기존 결과와 완전히 같음
   assert.deepEqual(C.luckyLines('same', w, 5), C.luckyLines('same', w, 5, []));

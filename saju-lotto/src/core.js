@@ -384,19 +384,21 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-// fixed: 먼저 넣어 둘 번호(자주 나온 번호 옵션). 나머지 자리만 오행 비중으로 뽑는다
+// fixed: 꼭 넣을 번호(자주 나온 번호 옵션). 사주 번호 6개를 먼저 뽑고, 뒤에 뽑힌 번호부터 fixed로 바꾼다.
+// 그래서 옵션을 켜도 사주 번호는 fixed 개수만큼만 바뀐다
 function pickLine(seedStr, w, fixed = []) {
   const r = rng(hash(seedStr));
   const pool = [];
-  for (let n = 1; n <= 45; n++) if (!fixed.includes(n)) pool.push({ n, w: w[numEl(n)] });
-  const out = [...fixed];
-  for (let i = fixed.length; i < 6; i++) {
+  for (let n = 1; n <= 45; n++) pool.push({ n, w: w[numEl(n)] });
+  const base = [];
+  for (let i = 0; i < 6; i++) {
     const tot = pool.reduce((a, x) => a + x.w, 0);
     let x = r() * tot, j = 0;
     while (j < pool.length - 1 && x >= pool[j].w) { x -= pool[j].w; j++; }
-    out.push(pool[j].n);
+    base.push(pool[j].n);
     pool.splice(j, 1);
   }
+  const out = [...fixed, ...base.filter((n) => !fixed.includes(n)).slice(0, 6 - fixed.length)];
   return out.sort((a, b) => a - b);
 }
 // 같은 사람·같은 기간이면 항상 같은 5줄
