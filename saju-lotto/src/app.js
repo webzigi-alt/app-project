@@ -580,7 +580,6 @@ function viewCheck() {
     return `<section class="card hist"><div class="rhead"><span>${roundLabel(r)}</span>${head}</div>${lucky}${mine}</section>`;
   }).join('') || `<section class="card empty"><h2>${mineView ? '등록한 로또가 없습니다' : '행운번호 기록이 없습니다'}</h2><p class="muted">${mineView ? '번호 탭의 내 로또에서 구입한 로또를 등록하면 여기에서 당첨 여부를 비교합니다.' : '평일(월~금) 번호가 나오면 여기에 기록됩니다.'}</p></section>`;
   return `${toggle}${needHtml}${statHtml}${items}
-    ${!mineView && [...byRound.values()].some((x) => x.h && x.ts.length) ? '<p class="disclaimer">요일이 주황색인 행운번호는 구입한 번호입니다.</p>' : ''}
     ${UI.fetchFail && need.length ? '<button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>' : ''}`;
 }
 
