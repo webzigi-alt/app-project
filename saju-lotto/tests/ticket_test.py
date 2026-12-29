@@ -78,6 +78,13 @@ with sync_playwright() as pw:
     assert p2.locator('.hist:has-text("1256")').count()==1 and p2.locator('.hist:has-text("1256") >> text=수정').count()==0
     assert p2.locator('.hist:has-text("1255") >> text=당첨번호 수정').count()==1
     assert p2.evaluate('document.documentElement.scrollWidth<=window.innerWidth'); p2.screenshot(path=SHOTS+'/t4-320-check.png',full_page=True)
+    # --- 카드가 없는 회차를 손으로 입력: '직접 입력한 당첨번호'에 보이고 다시 고칠 수 있음
+    p2.click('text=다른 회차 당첨번호 직접 입력'); p2.fill('#mform [name=r]','1200'); p2.click('[name=n0]'); p2.keyboard.type('11223334353637'); p2.click('#mform button[type=submit]')
+    assert '제1200회' in p2.inner_text('.manuals') and p2.locator('.manuals >> text=당첨번호 수정').count()==1 and '내 로또가 없어' in p2.inner_text('.manuals')
+    p2.click('.cview >> text=행운번호'); assert '제1200회' in p2.inner_text('.manuals') and '행운번호 기록이 없어' in p2.inner_text('.manuals')
+    assert '제1255회' not in p2.inner_text('.manuals') or p2.locator('.hist:has-text("1255")').count()==0   # 카드가 있는 회차는 중복 표시하지 않음
+    p2.click('.manuals >> text=당첨번호 수정'); assert p2.input_value('#mform [name=r]')=='1200' and p2.input_value('[name=n0]')=='11'; p2.click('text=닫기')
+    assert p2.evaluate('document.documentElement.scrollWidth<=window.innerWidth'); p2.screenshot(path=SHOTS+'/t5-320-manuals.png',full_page=True)
     b.close()
 assert not errs, errs
 print('TICKET UI PASS')

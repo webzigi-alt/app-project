@@ -548,7 +548,15 @@ function viewCheck() {
   const slot = (r) => { if (!byRound.has(r)) byRound.set(r, { h: null, ts: [] }); return byRound.get(r); };
   hist.forEach((h) => { slot(C.roundOfSaturday(C.fromKey(h.key))).h = h; });
   ts.forEach((t) => slot(t.round).ts.push(t));
-  if (!byRound.size) return `<section class="card empty"><h2>아직 기록이 없습니다</h2><p class="muted">평일(월~금) 번호가 나오거나 내 로또를 등록하면 여기에 기록되고, 추첨 후 당첨 여부를 비교합니다.</p></section>`;
+  // 손으로 입력했지만 위 목록에 카드가 없는 회차: 저장된 것이 보이도록 따로 모아 보여 준다
+  const manualOnly = (has) => {
+    const rs = Object.keys(S.draws).map(Number).filter((r) => S.draws[r].m && !has(r)).sort((a, b) => b - a);
+    return rs.length ? `<section class="card manuals"><div class="card-h"><h2>직접 입력한 당첨번호</h2></div>
+      ${rs.map((r) => { const d = S.draws[r]; return `<div class="rhead"><span>${roundLabel(r)}</span><span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}<button class="link" data-act="manual" data-r="${r}">당첨번호 수정</button></span></div>`; }).join('')}
+      <p class="muted">이 회차에는 비교할 ${S.cview === 'mine' ? '내 로또가' : '행운번호 기록이'} 없어 당첨번호만 보여 드립니다.</p></section>` : '';
+  };
+  const manualBtn = '<button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>';
+  if (!byRound.size) return `<section class="card empty"><h2>아직 기록이 없습니다</h2><p class="muted">평일(월~금) 번호가 나오거나 내 로또를 등록하면 여기에 기록되고, 추첨 후 당첨 여부를 비교합니다.</p></section>${manualOnly(() => false)}${manualOnly(() => false) ? manualBtn : ''}`;
   const mineView = S.cview === 'mine';
   const rounds = [...byRound.keys()].sort((a, b) => b - a);
   const need = rounds.filter((r) => drawn(r) && !S.draws[r]);
@@ -579,7 +587,7 @@ function viewCheck() {
       ${x.ts.sort((a, b) => b.ts - a.ts).map((t) => ticketBlock(p, t, d, false)).join('')}</div>` : '';
     return `<section class="card hist"><div class="rhead"><span>${roundLabel(r)}</span>${head}</div>${lucky}${mine}</section>`;
   }).join('') || `<section class="card empty"><h2>${mineView ? '등록한 로또가 없습니다' : '행운번호 기록이 없습니다'}</h2><p class="muted">${mineView ? '번호 탭의 내 로또에서 구입한 로또를 등록하면 여기에서 당첨 여부를 비교합니다.' : '평일(월~금) 번호가 나오면 여기에 기록됩니다.'}</p></section>`;
-  return `${toggle}${needHtml}${statHtml}${items}
+  return `${toggle}${needHtml}${statHtml}${items}${manualOnly((r) => shown.includes(r))}
     ${!mineView && [...byRound.values()].some((x) => x.h && x.ts.length) ? '<p class="disclaimer">요일이 주황색인 행운번호는 구입한 번호입니다.</p>' : ''}
     <button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>`;
 }
