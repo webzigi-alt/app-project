@@ -19,6 +19,13 @@ def newpage(b,when,scheme='light',w=390,h=844):
 def tab(pg,name): pg.click(f'.seg >> text={name}')
 def nofit(pg,what): assert pg.evaluate('document.documentElement.scrollWidth<=window.innerWidth'), 'overflow '+what
 
+def gom(pg,label):  # 당첨조회 월 선택 줄에서 label(예: '2026년 9월')이 될 때까지 이동
+    for _ in range(40):
+        cur=pg.inner_text('.mnav b')
+        if cur==label: return
+        y,m=[int(x) for x in cur.replace('월','').split('년 ')]; ty,tm=[int(x) for x in label.replace('월','').split('년 ')]
+        pg.click('.mnav [aria-label="이전 달"]' if (ty,tm)<(y,m) else '.mnav [aria-label="다음 달"]')
+    raise AssertionError('month not reachable: '+label)
 with sync_playwright() as pw:
     b=pw.chromium.launch()
     # ---------- A. 월요일(12/14) 기본 흐름 ----------
@@ -142,17 +149,20 @@ with sync_playwright() as pw:
     pg.screenshot(path=SHOTS+'/b2-month.png',full_page=True); nofit(pg,'month')
     pg.unroute('**/*dhlottery.co.kr/**')
     # 당첨조회 탭: 자동 조회 성공(모의 응답, 주변 회차 함께 저장)
-    pg.click('nav >> text=당첨조회'); assert pg.locator('.needrow').count()==4 and '제1252회' in pg.inner_text('.needrow >> nth=0')
+    pg.click('nav >> text=당첨조회'); assert pg.inner_text('.mnav b')=='2026년 12월' and pg.locator('.needrow').count()==0 and pg.is_disabled('.mnav [aria-label="다음 달"]')
+    gom(pg,'2026년 11월'); assert pg.is_disabled('.mnav [aria-label="이전 달"]') and pg.locator('.needrow').count()==4 and '제1252회' in pg.inner_text('.needrow >> nth=0')
     w0=hs[3]['lines']; rec=lambda ep,n,bn:dict({'ltEpsd':ep,'bnsWnNo':bn},**{f'tm{i+1}WnNo':v for i,v in enumerate(n)})
     body={'resultCode':None,'data':{'list':[rec(1252,w0[4],[x for x in range(1,46) if x not in w0[4]][0]),rec(1251,[1,2,3,4,5,6],7),rec(1250,[11,12,13,14,15,16],17),rec(1249,[21,22,23,24,25,26],27)]}}
     pg.route('**/*dhlottery.co.kr/**',lambda r:r.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps(body)))
     pg.click('.needrow >> nth=0 >> text=조회'); pg.wait_for_selector('.hist:has-text("11/23") .rank.r1')
     assert [e.inner_text() for e in pg.locator('.hist:has-text("11/23") .lno').all()]==['월','화','수','목','금']
     assert '30줄 비교' in pg.inner_text('#view') and pg.locator('.needrow').count()==0, pg.inner_text('#view')[:200]
-    keys=[e.inner_text() for e in pg.query_selector_all('.hist h3 .muted')]; assert keys[0].endswith('12/14 ~ 12/20') and keys[-1].endswith('11/2 ~ 11/8'), keys
+    keys=[e.inner_text() for e in pg.query_selector_all('.hist h3 .muted')]; assert keys[0].endswith('11/23 ~ 11/29') and keys[-1].endswith('11/2 ~ 11/8') and len(keys)==4, keys
+    gom(pg,'2026년 12월'); keys=[e.inner_text() for e in pg.query_selector_all('.hist h3 .muted')]; assert keys[0].endswith('12/14 ~ 12/20') and keys[-1].endswith('11/30 ~ 12/6'), keys
+    assert '30줄 비교' in pg.inner_text('#view')   # 누적 결과는 달을 바꿔도 전체 합계
     pg.screenshot(path=SHOTS+'/b3-check.png',full_page=True); nofit(pg,'check')
-    pg.click('.cview >> text=내 로또'); assert '등록한 로또가 없습니다' in pg.inner_text('#view') and pg.locator('.hist').count()==0; pg.click('.cview >> text=행운번호'); assert pg.locator('.hist').count()>=6
-    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.2'
+    pg.click('.cview >> text=내 로또'); assert '등록한 로또가 없습니다' in pg.inner_text('#view') and pg.locator('.hist').count()==0; pg.click('.cview >> text=행운번호'); assert pg.locator('.hist').count()>=3
+    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.3'
     # 프로필 수정: 시작일 유지, 추첨 전 기록은 새 이름 기준으로 다시 뽑음(추첨 끝난 기록은 유지)
     pg.click('nav >> text=가족'); pg.screenshot(path=SHOTS+'/b4-fam.png',full_page=True)
     pg.click('.prof:has-text("1975") >> text=수정'); assert '입력하신 정보는 기기에만 보관됩니다.' in pg.inner_text('.privacy'); pg.fill('[name=name]','본인'); pg.click('button[type=submit]')
@@ -273,7 +283,7 @@ with sync_playwright() as pw:
     # 토글: 내 로또만 보기, 선택은 다시 열어도 유지
     pe.click('.cview >> text=내 로또'); c=pe.locator('.hist:has-text("제1255회")'); assert c.locator('.sub').count()==1 and '행운번호와 같은 줄' in c.inner_text() and c.locator('.t-week').count()==0 and pe.locator('.s-lucky').count()==0
     pe.reload(); pe.click('nav >> text=당첨조회'); assert pe.get_attribute('.cview .on','data-v')=='mine' and state(pe)['cview']=='mine'
-    c=pe.locator('.hist:has-text("제1243회")'); assert c.locator('.sub').count()==1 and [e.inner_text() for e in c.locator('.rank').all()][0]=='5등'
+    assert pe.locator('.hist:has-text("제1243회")').count()==0; gom(pe,'2026년 9월'); c=pe.locator('.hist:has-text("제1243회")'); assert c.locator('.sub').count()==1 and [e.inner_text() for e in c.locator('.rank').all()][0]=='5등'
     assert '3줄 비교' in pe.inner_text('.s-mine') and pe.locator('.s-mine .stat.has').count()==1
     pe.screenshot(path=SHOTS+'/e4-check.png',full_page=True); nofit(pe,'check mine')
     # 6) 범위: 프로필별 / 모두 함께
@@ -349,7 +359,7 @@ with sync_playwright() as pw:
     tab(pr,'내 로또'); assert pr.locator('.minelist .line').count()==3 and pr.evaluate(LS) is not None
     # 앱 정보: 버전·면책·개인정보·문의처, 닫기 버튼 위치
     pr.click('nav >> text=가족'); pr.click('[data-act=about]'); ab=pr.inner_text('.about')
-    for k in ['버전 0.2','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
+    for k in ['버전 0.3','비공식 앱','번호와 운세는 명리학 기반의 참고 및 오락용','이 기기에만 저장','개인정보처리방침 전문 보기','권영진','dongki76@naver.com','jsQR']: assert k in ab, k
     assert pr.get_attribute('.about a[target=_blank]','href').endswith('/saju-lotto/docs/privacy-policy.md')
     pr.evaluate("document.documentElement.style.setProperty('--safe-area-inset-bottom','48px')"); bb=pr.evaluate("document.querySelector('.about .btn').getBoundingClientRect().bottom"); assert bb<=pr.evaluate('innerHeight')-48+0.5, bb
     pr.screenshot(path=SHOTS+'/g1-about.png'); pr.click('.about >> text=닫기'); assert pr.locator('.modal').count()==0

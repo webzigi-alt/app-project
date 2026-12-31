@@ -5,7 +5,7 @@ import * as C from './core.js';
 const LS = 'sajulotto.v1';
 const ALARM0 = { on: false, pid: null, h: 8, m: 0 }; // 행운이 강한 날 알림 (기본 꺼짐)
 const S = { profiles: [], deleted: [], activeId: null, draws: {}, history: [], tickets: [], tdel: [], tmode: 'profile', hot: { on: false, by: {} }, cview: 'lucky', alarm: { ...ALARM0 } };
-const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0, alarmBusy: false, alarmErr: '', fetchFail: false };
+const UI = { tab: 'num', period: 'day', form: null, modal: null, busyRound: null, cloud: 'local', delAsk: null, more: false, hotBusy: false, hotErr: '', hotTried: 0, alarmBusy: false, alarmErr: '', fetchFail: false, cmonth: null };
 
 // 안드로이드 앱(Capacitor)에서 실행 중인지
 const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -551,7 +551,16 @@ function viewCheck() {
   if (!byRound.size) return `<section class="card empty"><h2>아직 기록이 없습니다</h2><p class="muted">평일(월~금) 번호가 나오거나 내 로또를 등록하면 여기에 기록되고, 추첨 후 당첨 여부를 비교합니다.</p></section>`;
   const mineView = S.cview === 'mine';
   const rounds = [...byRound.keys()].sort((a, b) => b - a);
-  const need = rounds.filter((r) => drawn(r) && !S.draws[r]);
+  // 월별 보기: 회차는 추첨일(토요일)이 속한 달로 나눈다. 기본은 이번 달, 기록이 있는 달로만 이동
+  const monthOf = (r) => { const d = C.dateOfRound(r); return d.getFullYear() * 12 + d.getMonth(); };
+  const nowD = new Date(), curM = nowD.getFullYear() * 12 + nowD.getMonth();
+  const months = [...new Set([curM, ...rounds.map(monthOf)])].sort((a, b) => a - b);
+  const selM = months.includes(UI.cmonth) ? UI.cmonth : curM;
+  const mi = months.indexOf(selM), prevM = months[mi - 1], nextM = months[mi + 1];
+  const mbtn = (m, ch, name) => `<button class="mstep" data-act="cmonth" data-v="${m === undefined ? '' : m}" aria-label="${name}" ${m === undefined ? 'disabled' : ''}>${ch}</button>`;
+  const monthNav = `<div class="mnav">${mbtn(prevM, '‹', '이전 달')}<b>${Math.floor(selM / 12)}년 ${selM % 12 + 1}월</b>${mbtn(nextM, '›', '다음 달')}</div>`;
+  const inMonth = rounds.filter((r) => monthOf(r) === selM);
+  const need = inMonth.filter((r) => drawn(r) && !S.draws[r]);
   const sl = [0, 0, 0, 0, 0, 0], st = [0, 0, 0, 0, 0, 0];
   let nl = 0, nt = 0;
   rounds.forEach((r) => {
@@ -569,7 +578,7 @@ function viewCheck() {
     ${mineView ? statRow('s-mine', '내 로또', nt, st) : statRow('s-lucky', '행운번호', nl, sl)}</section>` : '';
   // 같은 번호가 두 번 보이지 않도록 행운번호와 내 로또 중 고른 쪽만 표시
   const toggle = `<div class="seg two cview" role="tablist">${[['lucky', '행운번호'], ['mine', '내 로또']].map(([v, name]) => `<button role="tab" aria-selected="${(v === 'mine') === mineView}" class="${(v === 'mine') === mineView ? 'on' : ''}" data-act="cview" data-v="${v}">${name}</button>`).join('')}</div>`;
-  const shown = rounds.filter((r) => (mineView ? byRound.get(r).ts.length : byRound.get(r).h));
+  const shown = inMonth.filter((r) => (mineView ? byRound.get(r).ts.length : byRound.get(r).h));
   const items = shown.map((r) => {
     const d = S.draws[r], x = byRound.get(r), h = x.h, bt = boughtSet(p, r);
     const head = d ? `<span class="win-nums">${d.n.map((n) => ball(n, 'tiny')).join('')}<i>+</i>${ball(d.b, 'tiny')}${d.m ? `<button class="link" data-act="manual" data-r="${r}">당첨번호 수정</button>` : ''}</span>` : `<span class="muted">${drawn(r) ? '당첨번호 필요' : '추첨 전'}</span>`;
@@ -578,8 +587,8 @@ function viewCheck() {
     const mine = mineView ? `<div class="sub"><h3><span class="tag t-day">내</span>내 로또 <span class="muted">${x.ts.reduce((a, t) => a + t.games.length, 0)}줄</span></h3>
       ${x.ts.sort((a, b) => b.ts - a.ts).map((t) => ticketBlock(p, t, d, false)).join('')}</div>` : '';
     return `<section class="card hist"><div class="rhead"><span>${roundLabel(r)}</span>${head}</div>${lucky}${mine}</section>`;
-  }).join('') || `<section class="card empty"><h2>${mineView ? '등록한 로또가 없습니다' : '행운번호 기록이 없습니다'}</h2><p class="muted">${mineView ? '번호 탭의 내 로또에서 구입한 로또를 등록하면 여기에서 당첨 여부를 비교합니다.' : '평일(월~금) 번호가 나오면 여기에 기록됩니다.'}</p></section>`;
-  return `${toggle}${needHtml}${statHtml}${items}
+  }).join('') || `<section class="card empty"><h2>${selM % 12 + 1}월에는 ${mineView ? '등록한 로또가 없습니다' : '행운번호 기록이 없습니다'}</h2><p class="muted">${mineView ? '번호 탭의 내 로또에서 구입한 로또를 등록하면 여기에서 당첨 여부를 비교합니다.' : '평일(월~금) 번호가 나오면 여기에 기록됩니다.'}${months.length > 1 ? ' 위의 화살표로 다른 달을 볼 수 있습니다.' : ''}</p></section>`;
+  return `${toggle}${statHtml}${monthNav}${needHtml}${items}
     ${UI.fetchFail && need.length ? '<button class="btn block" data-act="manual" data-r="">다른 회차 당첨번호 직접 입력</button>' : ''}`;
 }
 
@@ -945,6 +954,7 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'hotretry') applyHot();
   else if (a === 'alarm') toggleAlarm();
   else if (a === 'alarmwho') changeAlarm({ pid: S.activeId });
+  else if (a === 'cmonth') { if (t.dataset.v !== '') { UI.cmonth = Number(t.dataset.v); render(); } }
   else if (a === 'cview') { S.cview = t.dataset.v === 'mine' ? 'mine' : 'lucky'; saveLocal(); render(); }
   else if (a === 'use') { S.activeId = id; save('profiles'); if (UI.tab === 'fam') UI.tab = 'num'; render(); }
   else if (a === 'new') { UI.tab = 'fam'; UI.form = blankForm(); render(); window.scrollTo(0, 0); }

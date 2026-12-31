@@ -17,11 +17,18 @@ def newpage(b,when,store=None,w=360):
     pg.route('**/*dhlottery.co.kr/**',lambda r:r.abort())
     if store: pg.add_init_script("if(!localStorage.getItem('sajulotto.v1'))localStorage.setItem('sajulotto.v1',%s)"%json.dumps(store))
     pg.goto(URL); return pg
+def gom(pg,label):  # 당첨조회 월 선택 줄에서 label(예: '2026년 9월')이 될 때까지 이동
+    for _ in range(40):
+        cur=pg.inner_text('.mnav b')
+        if cur==label: return
+        y,m=[int(x) for x in cur.replace('월','').split('년 ')]; ty,tm=[int(x) for x in label.replace('월','').split('년 ')]
+        pg.click('.mnav [aria-label="이전 달"]' if (ty,tm)<(y,m) else '.mnav [aria-label="다음 달"]')
+    raise AssertionError('month not reachable: '+label)
 with sync_playwright() as pw:
     b=pw.chromium.launch()
     pg=newpage(b,'2026-12-29T10:00:00')   # 화요일, 이번 주 추첨 = 제1257회(1/2)
     pg.click('text=프로필 등록'); pg.fill('[name=name]','나'); pg.fill('[name=y]','1985'); pg.fill('[name=m]','5'); pg.fill('[name=d]','20'); pg.fill('[name=hh]','9'); pg.fill('[name=mm]','30'); pg.click('button[type=submit]'); pg.wait_for_selector('.pillars')
-    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.2'
+    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.3'
     # --- 번호 칸: 2자리 → 다음 칸, 줄 끝 → 다음 줄, 한 자리는 그대로, 빈 칸에서 지우기 → 이전 칸
     nav(pg,'내 로또') if pg.locator('nav >> text=내 로또').count() else pg.click('.seg >> text=내 로또')
     pg.click('text=QR 주소·번호 입력'); pg.wait_for_selector('#tform')
@@ -66,7 +73,8 @@ with sync_playwright() as pw:
         pg.click('text=다른 회차 당첨번호 직접 입력'); pg.fill('#mform [name=r]',str(r)); pg.click('[name=n0]'); pg.keyboard.type('01020304050607'); pg.click('#mform button[type=submit]')
     assert pg.locator('.needrow').count()==0 and pg.locator('text=다른 회차 당첨번호 직접 입력').count()==0
     # 손 입력 회차: '당첨번호 수정' 보임
-    pg.click('.cview >> text=내 로또'); assert pg.locator('.hist').count()==3
+    pg.click('.cview >> text=내 로또'); assert pg.inner_text('.mnav b')=='2026년 12월' and pg.locator('.hist').count()==2
+    gom(pg,'2027년 1월'); assert pg.locator('.hist').count()==1 and '제1257회' in pg.inner_text('.hist'); gom(pg,'2026년 12월')   # 1/2 추첨 회차는 1월에 표시
     assert pg.locator('.hist:has-text("1256") >> text=당첨번호 수정').count()==1 and pg.locator('.hist >> text=당첨번호 수정').count()==2
     pg.screenshot(path=SHOTS+'/t1-check-manual.png',full_page=True)
     pg.click('.hist:has-text("1256") >> text=당첨번호 수정'); assert pg.input_value('#mform [name=r]')=='1256' and pg.input_value('[name=n0]')=='30'; pg.click('text=닫기')
