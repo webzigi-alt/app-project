@@ -299,11 +299,14 @@ function pillarCard(P, p) {
   const nat = C.natalElements(P), tot = nat.reduce((a, b) => a + b, 0);
   const s = C.solarBirth(p);
   const term = !p.timeKnown && s ? C.termOnDate(s.y, s.m, s.d) : null;
+  const du = p.gender && s ? C.daeun(P, { ...s, timeKnown: p.timeKnown, hh: p.hh, mm: p.mm }, p.gender, C.ymd(new Date())) : null;
+  const duText = du ? (du.cur ? `<b>${C.gz(du.cur.p)}</b> ${C.gzKo(du.cur.p)} (${du.cur.from}~${du.cur.to}년)` : `${du.firstFrom}년부터 시작`) + ` · ${du.fwd ? '순행' : '역행'}, 대운수 ${du.num}` : '';
   return `<section class="card">
     <div class="card-h"><h2>${esc(p.name)}님의 사주</h2><span class="muted">${esc(birthText(p))}</span></div>
     <div class="pillars">${cols.map(([n, x]) => `<div class="pcol"><span class="plabel">${n}주${n === '일' ? ' · 나' : ''}</span>${cell(x, true)}${cell(x, false)}</div>`).join('')}</div>
     <div class="elbar">${nat.map((v, e) => `<div class="elrow"><span class="eln e${e}t">${C.EL_KO[e]}${C.EL[e]}</span><span class="track"><i class="e${e}" style="width:${(v / tot) * 100}%"></i></span><span class="elv">${v}</span></div>`).join('')}</div>
     <p class="muted stline">일간의 힘: <b>${C.STRENGTH_KO[C.strength(P).kind]}</b></p>
+    ${du ? `<p class="muted stline dline">지금 대운: ${duText}</p>` : ''}
     ${term ? `<p class="note warn">태어난 날이 절기가 바뀌는 날입니다(${term} 절입). 태어난 시간에 따라 월주가 달라질 수 있어, 시간을 입력하면 더 정확합니다.</p>` : ''}
   </section>`;
 }
@@ -332,11 +335,17 @@ function radarHtml(d, info) {
     <div class="rinsight">${best[1] === weak[1] ? '<div><span>세 기운이 고르게 균형을 이룹니다</span></div>'
       : `<div><span>가장 강한 기운</span><b>${best[0]} ${best[1]}</b></div><div><span>보완할 기운</span><b>${weak[0]} ${weak[1]}</b></div>`}</div>`;
 }
-function moreHtml(d, info) {
+// 대운 계산에 넘길 값 (성별이 없으면 대운을 보지 않는다)
+function daeunOpt(p) {
+  const s = p.gender ? C.solarBirth(p) : null;
+  return s ? { gender: p.gender, birth: { ...s, timeKnown: p.timeKnown, hh: p.hh, mm: p.mm } } : {};
+}
+function moreHtml(d, info, p) {
   const sec = (name, lines) => `<h3>${name}</h3>${lines.map((l) => `<p class="ftext">${esc(l)}</p>`).join('')}`;
   return `<div class="more">
     ${radarHtml(d, info)}
     ${sec('총운', d.general)}${sec('재물운', d.wealthLines)}${sec('애정운', d.loveLines)}${sec('소망운', d.wishLines)}
+    ${p && !p.gender ? '<p class="muted dnote">프로필에 성별을 넣으면 대운(10년 흐름)이 함께 보입니다. <button class="link" data-act="edit" data-id="' + p.id + '">프로필 수정</button></p>' : ''}
   </div>`;
 }
 // 옵션: 자주 나온 번호 2개 + 사주 번호 4개 (기본은 꺼짐 = 사주 번호 6개)
@@ -360,7 +369,7 @@ function periodCards(p, today, r) {
     <div class="chips">${info.parts.map((x) => `<span class="chip">${x.name} <b>${C.gz(x.p)}</b> ${C.gzKo(x.p)}</span>`).join('')}<span class="chip strong e${f.dom}t">${C.EL_KO[f.dom]}(${C.EL[f.dom]}) 강함 · ${f.rel}</span></div>
     ${f.lines.map((l) => `<p class="ftext">${esc(l)}</p>`).join('')}
     <div class="btns morebtn"><button class="btn small" data-act="more" aria-expanded="${UI.more}">${UI.more ? '접기' : '더보기'}</button></div>
-    ${UI.more ? moreHtml(C.detail(r.P, info, `${C.profileSeed(p.name, r.P)}|more|${info.type}|${info.key}`), info) : ''}
+    ${UI.more ? moreHtml(C.detail(r.P, info, `${C.profileSeed(p.name, r.P)}|more|${info.type}|${info.key}`, daeunOpt(p)), info, p) : ''}
   </section>
   ${info.type === 'month' ? monthCard(p, today) : weekend ? `<section class="card weekend"><div class="card-h"><h2>오늘의 행운번호</h2></div>
     <p class="ftext">토요일과 일요일에는 번호를 뽑지 않습니다. 월~금 요일별 번호는 <button class="link big" data-act="period" data-v="week">이번 주</button> 탭에서 볼 수 있습니다.</p></section>${today.getDay() === 6 ? drawDayCard(p, today) : sundayCards(p, today)}` : `<section class="card">
@@ -601,6 +610,7 @@ function formHtml() {
     <label class="fld"><span>이름</span><input name="name" maxlength="12" value="${esc(f.name)}" placeholder="예: 나, 아내, 큰딸" autocomplete="off"></label>
     <div class="fld"><span>달력</span><div class="radio"><label><input type="radio" name="cal" value="solar" ${f.cal === 'solar' ? 'checked' : ''}> 양력</label><label><input type="radio" name="cal" value="lunar" ${f.cal === 'lunar' ? 'checked' : ''}> 음력</label>
       <label class="${f.cal === 'lunar' ? '' : 'off'}" id="leapwrap"><input type="checkbox" name="leap" ${f.leap ? 'checked' : ''} ${f.cal === 'lunar' ? '' : 'disabled'}> 윤달<small> (음력만)</small></label></div></div>
+    <div class="fld"><span>성별 (대운 계산용, 선택)</span><div class="radio"><label><input type="radio" name="gender" value="m" ${f.gender === 'm' ? 'checked' : ''}> 남</label><label><input type="radio" name="gender" value="f" ${f.gender === 'f' ? 'checked' : ''}> 여</label><label><input type="radio" name="gender" value="" ${f.gender ? '' : 'checked'}> 선택 안 함</label></div></div>
     <div class="fld"><span>생년월일</span><div class="row3"><input name="y" inputmode="numeric" placeholder="년(4자리)" value="${f.y}"><input name="m" inputmode="numeric" placeholder="월" value="${f.m}"><input name="d" inputmode="numeric" placeholder="일" value="${f.d}"></div></div>
     <div class="fld"><span>태어난 시간</span><div class="row3"><input name="hh" inputmode="numeric" placeholder="시(0~23)" value="${f.hh}" ${f.timeKnown ? '' : 'disabled'}><input name="mm" inputmode="numeric" placeholder="분" value="${f.mm}" ${f.timeKnown ? '' : 'disabled'}><label class="chk"><input type="checkbox" name="unknown" ${f.timeKnown ? '' : 'checked'}> 모름</label></div></div>
     <label class="chk wide"><input type="checkbox" name="adj30" ${f.adj30 ? 'checked' : ''}> 시간을 30분 늦춰 계산 (한국 경도 보정, 23:30~01:30을 자시로 봄)</label>
@@ -885,13 +895,13 @@ function render() {
   $('#modal').innerHTML = modalHtml();
   document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === UI.tab));
 }
-const blankForm = () => ({ id: null, name: '', cal: 'solar', leap: false, y: '', m: '', d: '', timeKnown: true, hh: '', mm: '', adj30: false, err: '' });
+const blankForm = () => ({ id: null, name: '', gender: '', cal: 'solar', leap: false, y: '', m: '', d: '', timeKnown: true, hh: '', mm: '', adj30: false, err: '' });
 
 function readForm(fm) {
   const g = (k) => fm.elements[k];
   const f = UI.form;
   Object.assign(f, {
-    name: g('name').value.trim(), cal: fm.querySelector('[name=cal]:checked').value, leap: g('leap').checked,
+    name: g('name').value.trim(), gender: fm.querySelector('[name=gender]:checked').value, cal: fm.querySelector('[name=cal]:checked').value, leap: g('leap').checked,
     y: g('y').value.trim(), m: g('m').value.trim(), d: g('d').value.trim(),
     timeKnown: !g('unknown').checked, hh: g('hh').value.trim(), mm: g('mm').value.trim(), adj30: g('adj30').checked,
   });
@@ -911,6 +921,7 @@ function submitProfile(fm) {
     if (!(hh >= 0 && hh <= 23) || !(mm >= 0 && mm <= 59)) err = '태어난 시간을 0~23시, 0~59분으로 입력하거나 "모름"을 선택해 주세요.';
   }
   const p = { id: f.id || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: f.name, cal: f.cal, leap: f.cal === 'lunar' && f.leap, y, m, d, timeKnown: f.timeKnown, hh, mm, adj30: f.adj30 };
+  if (f.gender) p.gender = f.gender;
   const prev = S.profiles.find((x) => x.id === p.id);
   p.since = (prev && prev.since) || todayKey();
   if (!err && !C.solarBirth(p)) err = f.cal === 'lunar' ? (p.leap ? '그해에는 해당 윤달이 없거나 날짜가 맞지 않습니다.' : '음력 날짜가 맞지 않습니다.') : '없는 날짜입니다.';

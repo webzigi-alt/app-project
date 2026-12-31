@@ -230,5 +230,51 @@ eq('범위 밖', C.pillars({ y: 1890, m: 1, d: 1 }), null);
   assert.equal(C.HOT_SPAN, 52);
   eq('자주 나온 번호 2개 + 사주 4개', good, true);
 }
+
+// ---- v0.4: 횡재(편재)·재물 창고·올해 운·대운 ----
+{
+  const b = { y: 1990, m: 5, d: 15, timeKnown: true, hh: 14, mm: 30 }, P = C.pillars(b);
+  const at = { y: 2026, m: 12, d: 31 };
+  const dm = C.daeun(P, b, 'm', at), df = C.daeun(P, b, 'f', at);
+  eq('대운: 양년생 남자 순행, 여자 역행', [dm.fwd, df.fwd], [true, false]);
+  eq('대운수 (남 7, 여 3)', [dm.num, df.num], [7, 3]);
+  eq('대운 순서 (남)', dm.list.slice(0, 3).map((x) => C.gz(x.p)), ['壬午', '癸未', '甲申']);
+  eq('대운 순서 (여)', df.list.slice(0, 3).map((x) => C.gz(x.p)), ['庚辰', '己卯', '戊寅']);
+  eq('지금 대운 (남)', [C.gz(dm.cur.p), dm.cur.from, dm.cur.to], ['甲申', 2017, 2026]);
+  eq('성별 없으면 대운 없음', C.daeun(P, b, '', at), null);
+  const baby = { y: 2024, m: 3, d: 1, timeKnown: true, hh: 8, mm: 0 };
+  eq('첫 대운 전에는 cur 없음', C.daeun(C.pillars(baby), baby, 'f', at).cur, null);
+  const info = C.periodInfo('day', new Date(2026, 11, 31));
+  const d0 = C.detail(P, info, 's'), d1 = C.detail(P, info, 's', { gender: 'm', birth: b });
+  eq('성별 없으면 대운 문장 없음', [d0.daeun, d0.general.some((x) => x.includes('대운'))], [null, false]);
+  eq('성별 있으면 총운·재물운·소망운에 대운 문장', [d1.general, d1.wealthLines, d1.wishLines].map((a) => a.some((x) => x.includes('대운'))), [true, true, true]);
+  eq('올해 운 문장', d0.general.some((x) => x.startsWith('올해 丙午(병오)년은 일간 기준')), true);
+  eq('사주에 재고가 있으면 재물운에 창고 문장', d0.flags.natVault && d0.wealthLines.some((x) => x.includes('재물 창고')), true);
+  // 재고 글자: 일간 오행별
+  eq('재고 글자', [0, 2, 4, 6, 8].map((s) => C.BRANCHES[C.vaultBranch({ day: { s, b: 0 } })]), ['戌', '丑', '辰', '未', '戌']);
+  // 편재가 든 날은 정재가 든 날보다 재물 기운 점수가 높고, 횡재 문장이 나온다
+  let pj = null, jj = null;
+  for (let i = 0; i < 120 && !(pj && jj); i++) {
+    const dt = new Date(2026, 0, 1 + i), inf = C.periodInfo('day', dt), p = inf.parts[0].p;
+    const ts = C.tenIdx(P.day.s, p.s), tb = C.tenIdx(P.day.s, [9, 5, 0, 1, 4, 2, 3, 5, 6, 7, 4, 8][p.b]);
+    if (ts === 4 && tb === 4 && !pj) pj = inf;
+    if (ts === 5 && tb === 5 && !jj) jj = inf;
+  }
+  eq('편재만 든 날 > 정재만 든 날 (행운이 강한 날 점수)', C.wealthScore(P, pj) > C.wealthScore(P, jj), true);
+  eq('편재가 든 날 횡재 문장', C.detail(P, pj, 'k').wealthLines.some((x) => x.includes('편재')), true);
+  eq('횡재 표시', [C.detail(P, pj, 'k').flags.windfall, C.detail(P, jj, 'k').flags.windfall], [true, false]);
+  // 번호는 성별·대운과 무관: profileSeed에 성별이 없다
+  eq('번호 씨앗에 성별 없음', C.profileSeed('나', P), '나/庚午/辛巳/' + C.gz(P.day) + '/' + C.gz(P.hour));
+  // 점수 범위
+  let okR = true;
+  for (let i = 0; i < 200; i++) {
+    const bb = { y: 1950 + (i * 7) % 60, m: 1 + i % 12, d: 1 + i % 28, timeKnown: i % 3 > 0, hh: i % 24, mm: 0 }, PP = C.pillars(bb);
+    for (const type of ['day', 'week', 'month']) {
+      const d = C.detail(PP, C.periodInfo(type, new Date(2027, i % 12, 1 + i % 28)), 'r' + i, { gender: i % 2 ? 'm' : 'f', birth: bb });
+      if (![d.total, d.wealth, d.love, d.wish].every((x) => x >= 30 && x <= 98) || !d.daeun || [...d.general, ...d.wealthLines, ...d.wishLines].some((x) => /undefined|\{/.test(x))) okR = false;
+    }
+  }
+  eq('대운 포함 점수 30~98, 문장에 빈칸 없음', okR, true);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

@@ -28,7 +28,7 @@ with sync_playwright() as pw:
     b=pw.chromium.launch()
     pg=newpage(b,'2026-12-29T10:00:00')   # 화요일, 이번 주 추첨 = 제1257회(1/2)
     pg.click('text=프로필 등록'); pg.fill('[name=name]','나'); pg.fill('[name=y]','1985'); pg.fill('[name=m]','5'); pg.fill('[name=d]','20'); pg.fill('[name=hh]','9'); pg.fill('[name=mm]','30'); pg.click('button[type=submit]'); pg.wait_for_selector('.pillars')
-    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.3'
+    assert pg.inner_text('header .muted')=='사주 기반 행운번호v0.4'
     # --- 번호 칸: 2자리 → 다음 칸, 줄 끝 → 다음 줄, 한 자리는 그대로, 빈 칸에서 지우기 → 이전 칸
     nav(pg,'내 로또') if pg.locator('nav >> text=내 로또').count() else pg.click('.seg >> text=내 로또')
     pg.click('text=QR 주소·번호 입력'); pg.wait_for_selector('#tform')
