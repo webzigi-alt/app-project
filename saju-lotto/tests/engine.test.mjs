@@ -276,5 +276,25 @@ eq('범위 밖', C.pillars({ y: 1890, m: 1, d: 1 }), null);
   }
   eq('대운 포함 점수 30~98, 문장에 빈칸 없음', okR, true);
 }
+
+// ---- 원국의 편재·식신생재 ----
+{
+  let seen = { pj: 0, weak: 0, sj: 0, none: 0 }, ok = true;
+  for (let i = 0; i < 400; i++) {
+    const bb = { y: 1950 + (i * 7) % 60, m: 1 + i % 12, d: 1 + i % 28, timeKnown: i % 3 > 0, hh: i % 24, mm: 0 }, PP = C.pillars(bb);
+    const nt = C.natalTen(PP), d = C.detail(PP, C.periodInfo('day', new Date(2027, 0, 5)), 'n' + i), w = d.wealthLines.join(' ');
+    const total = nt.reduce((a, b) => a + b, 0);
+    if (total !== (PP.hour ? 7 : 5)) ok = false;
+    if (d.flags.natPJ !== nt[4] > 0) ok = false;
+    if (w.includes('타고난 사주에 편재') !== d.flags.natPJ) ok = false;
+    if (w.includes('감당할 힘') !== d.flags.natPJGood) ok = false;
+    if (d.flags.natPJGood && d.strength === 'weak') ok = false;
+    if (w.includes('식신생재의 구조') !== d.flags.natSJ) ok = false;
+    if (d.flags.natPJGood) seen.pj++; else if (d.flags.natPJ) seen.weak++; else seen.none++;
+    if (d.flags.natSJ) seen.sj++;
+  }
+  eq('원국 편재·식신생재 문장이 판정과 일치', ok, true);
+  eq('원국 판정 네 경우가 모두 나옴', Object.values(seen).every((x) => x > 0), true);
+}
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS');
 process.exit(fail ? 1 : 0);

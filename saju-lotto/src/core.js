@@ -344,6 +344,14 @@ export function daeun(P, b, gender, at) {
   return { fwd, startAge, num: Math.max(1, Math.round(startAge)), cur, firstFrom: yearOf(1), list };
 }
 
+// 타고난 사주(원국)의 십성 개수: 일간을 뺀 천간 3자와 지지 4자의 본기
+export function natalTen(P) {
+  const v = new Array(10).fill(0);
+  for (const k of ['year', 'month', 'hour']) if (P[k]) v[tenIdx(P.day.s, P[k].s)]++;
+  for (const k of ['year', 'month', 'day', 'hour']) if (P[k]) v[tenIdx(P.day.s, BR_MAIN[P[k].b])]++;
+  return v;
+}
+
 /* ---------- 더보기: 총점·재물운·애정운·소망운 ---------- */
 const DURING = { day: '오늘', week: '이번 주', month: '이번 달' };
 const clampScore = (x) => Math.max(30, Math.min(98, Math.round(x)));
@@ -374,9 +382,12 @@ export function detail(P, info, seed, opt = {}) {
     const help = (r) => (r === 0 || r === 4 ? 1 : -1);
     dFit = -st.g * (0.5 * help(dRel) + 0.5 * help(rb));
   }
+  // 원국: 편재가 있고 일간이 약하지 않으면(편재가 이로운 역할) 횡재 구조, 식상과 재성이 함께 있으면 식신생재 구조
+  const nt = natalTen(P);
+  const natPJ = nt[4] > 0, natPJGood = natPJ && st.kind !== 'weak', natSJ = nt[2] + nt[3] > 0 && nt[4] + nt[5] > 0;
   // 횡재는 편재를 정재보다 크게 본다
   const wealth = clampScore(55 + 38 * (t[4] + 0.9 * t[5] + 0.55 * t[2] + 0.4 * t[3] - 0.55 * t[1] - 0.3 * t[0])
-    + 10 * fit + 8 * st.g * sh[2] + 8 * bal + 8 * hc.v + 6 * vaultIn + 3 * vaultOpen + 4 * dFit + (dRel === 2 ? 3 : dRel === 1 ? 2 : 0));
+    + 10 * fit + 8 * st.g * sh[2] + 8 * bal + 8 * hc.v + 6 * vaultIn + 3 * vaultOpen + 4 * dFit + (dRel === 2 ? 3 : dRel === 1 ? 2 : 0) + (natPJGood ? 3 : 0) + (natSJ ? 2 : 0));
   const love = clampScore(55 + 22 * (t[5] + 0.85 * t[4] + t[7] + 0.7 * t[6]) + 8 * t[2] - 4 * t[3] - 10 * t[1] - 5 * t[0] + 4 * t[9]
     + 9 * fit + 5 * bal + 15 * hc.v + (hc.stemHap ? 8 : 0) + 3 * dFit);
   const wish = clampScore(55 + 32 * (t[9] + 0.7 * t[8] + 0.5 * t[7] + 0.3 * t[6] + 0.4 * t[2] + 0.2 * t[3]) - 6 * t[1]
@@ -416,6 +427,8 @@ export function detail(P, info, seed, opt = {}) {
   if (vaultIn > 0) wealthLines.push(vfill(T.VAULT_TEXT.period));
   else if (vaultOpen > 0) wealthLines.push(vfill(T.VAULT_TEXT.open));
   else if (natVault) wealthLines.push(vfill(T.VAULT_TEXT.natal));
+  if (natPJ) wealthLines.push(natPJGood ? T.NATAL_WEALTH_TEXT.pj : T.NATAL_WEALTH_TEXT.pjWeak);
+  if (natSJ) wealthLines.push(T.NATAL_WEALTH_TEXT.sj);
   // 올해 운(세운)
   let year = null;
   if (info.yearP) {
@@ -437,7 +450,7 @@ export function detail(P, info, seed, opt = {}) {
   }
   return {
     total, wealth, love, wish, ten: TEN[ten], strength: st.kind, hc, year, daeun: dn,
-    flags: { windfall, saengjae, vaultIn: vaultIn > 0, vaultOpen: vaultOpen > 0, natVault },
+    flags: { windfall, saengjae, vaultIn: vaultIn > 0, vaultOpen: vaultOpen > 0, natVault, natPJ, natPJGood, natSJ },
     general, wealthLines, loveLines, wishLines,
   };
 }
