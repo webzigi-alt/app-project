@@ -428,7 +428,7 @@ function syncAlarm(changed = true) {
   }).catch(() => { if (S.alarm.on) UI.alarmErr = '알림을 예약하지 못했습니다. 껐다가 다시 켜 주세요.'; });
   return alarmJob;
 }
-const ALARM_DENIED = '알림이 허용되어 있지 않습니다. 폰의 설정 > 앱 > 로또 명리학 > 알림에서 허용해 주세요.';
+const ALARM_DENIED = '알림이 허용되어 있지 않습니다. 폰의 설정 > 앱 > 오늘의 사주 로또 > 알림에서 허용해 주세요.';
 // 화면을 다시 볼 때마다 8주치를 채우고, 안내가 달라졌으면 화면도 갱신
 async function refreshAlarm() {
   if (!NATIVE || !S.alarm.on) return;
@@ -625,7 +625,7 @@ const CONTACT = 'dongki76@naver.com';
 function aboutHtml() {
   return `<div class="modal" role="dialog" aria-modal="true" aria-label="앱 정보"><div class="sheet about">
     <h2>앱 정보</h2>
-    <p class="aline"><b>로또 명리학</b> <span class="muted">버전 ${esc(APP_VERSION)}</span></p>
+    <p class="aline"><b>오늘의 사주 로또</b> <span class="muted">버전 ${esc(APP_VERSION)}</span></p>
     <p class="muted">사주 데이터 기반 로또 행운번호 분석 앱입니다. 동행복권과 관계없는 비공식 앱이며, 복권을 판매하거나 구매를 대행하지 않습니다.</p>
     <h3>면책 조항</h3>
     <p class="muted">본 앱이 제공하는 번호와 운세는 명리학 기반의 참고 및 오락용이며, 실제 당첨을 보장하지 않습니다. 앱의 내용을 근거로 한 결정과 그 결과에 대한 책임은 이용자에게 있습니다.</p>

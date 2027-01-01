@@ -1,6 +1,6 @@
 {
   "appId": "com.webzigi.lottomyeongri",
-  "appName": "로또 명리학",
+  "appName": "오늘의 사주 로또",
   "webDir": "www",
   "plugins": {
     "CapacitorHttp": {

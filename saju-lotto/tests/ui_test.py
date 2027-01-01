@@ -336,7 +336,7 @@ with sync_playwright() as pw:
         ctx=b.new_context(viewport={'width':390,'height':844},device_scale_factor=2,locale='ko-KR',timezone_id='Asia/Seoul',permissions=['camera'])
         ctx.add_init_script(NAT+('window.__prefs='+json.dumps(seed)+';' if seed else ''))
         pg=ctx.new_page(); pg.clock.install(time='2026-12-14T10:00:00+09:00'); pg.on('pageerror',lambda e:errs.append(str(e))); pg.goto(URL); return pg
-    pn=napp(); assert '로또 명리학' in pn.title() and '명리학' in pn.inner_text('h1')
+    pn=napp(); assert '오늘의 사주 로또' in pn.title() and '사주 로또' in pn.inner_text('h1')
     pn.click('text=프로필 등록'); pn.fill('[name=name]','나'); pn.fill('[name=y]','1975'); pn.fill('[name=m]','5'); pn.fill('[name=d]','20'); pn.check('[name=unknown]'); pn.click('button[type=submit]')
     tab(pn,'내 로또'); assert pn.locator('[data-act=scan]').count()==1
     pn.click('[data-act=scan]'); pn.wait_for_selector('#qrvideo'); pn.screenshot(path=SHOTS+'/f1-scan.png')

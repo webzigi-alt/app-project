@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="color-scheme" content="light">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>로또 명리학</title>
+<title>오늘의 사주 로또</title>
 <meta name="description" content="사주 데이터 기반 로또 행운번호분석 앱">
 <style>
 :root{color-scheme:light;--bg:#f2f5fa;--card:#ffffff;--ink:#1c2433;--muted:#6b7686;--line:#dce3ee;--acc:#2f5fa8;--acc-ink:#fff;--soft:#e8eef7;
@@ -15,7 +15,7 @@ h1,h2,p{margin:0}button,input{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .wrap{max-width:520px;margin:0 auto;padding:0 14px 96px}
 header{padding:18px 2px 8px;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-h1{font-size:20px;letter-spacing:-.02em}h1 span{color:var(--acc)}
+h1{font-size:20px;letter-spacing:-.02em;white-space:nowrap}header .muted{white-space:nowrap;font-size:clamp(10px,3.2vw,13px)}h1 span{color:var(--acc)}
 #chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
 .pchip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;min-height:36px}
 .pchip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
@@ -133,7 +133,7 @@ header{padding-top:calc(18px + var(--sat))}.wrap{padding-bottom:calc(96px + var(
 </head>
 <body>
 <div class="wrap">
-  <header><h1>로또 <span>명리학</span></h1><span class="muted">사주 기반 행운번호<!--VERSION--></span></header>
+  <header><h1>오늘의 <span>사주 로또</span></h1><span class="muted">사주 기반 행운번호<!--VERSION--></span></header>
   <div id="chips" aria-label="프로필 선택"></div>
   <main id="view"></main>
 </div>
